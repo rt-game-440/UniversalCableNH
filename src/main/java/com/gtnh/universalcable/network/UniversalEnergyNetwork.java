@@ -228,8 +228,10 @@ public class UniversalEnergyNetwork {
             int count = endpoints.size();
             if (count > 0) {
                 int start = roundRobinCursor % count;
+                int nextCursor = start;
                 for (int offset = 0; offset < count && remainingEU > 0; offset++) {
                     int idx = (start + offset) % count;
+                    nextCursor = (idx + 1) % count;
                     IEnergyEndpoint ep = endpoints.get(idx);
                     if (!ep.isValid()) {
                         endpointsDirty = true;
@@ -247,7 +249,7 @@ public class UniversalEnergyNetwork {
                         remainingEU -= delivered;
                     }
                 }
-                roundRobinCursor = (start + 1) % count;
+                roundRobinCursor = nextCursor;
             }
 
             long totalDelivered = totalAvailableEU - remainingEU;

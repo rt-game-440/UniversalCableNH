@@ -1,0 +1,77 @@
+itemGroup.gtnhuniversalcable=Universal Cable NH
+
+tile.universal_cable_iv.1x.name=1x IV Universal Superconductor Cable
+tile.universal_cable_iv.2x.name=2x IV Universal Superconductor Cable
+tile.universal_cable_iv.4x.name=4x IV Universal Superconductor Cable
+tile.universal_cable_iv.8x.name=8x IV Universal Superconductor Cable
+tile.universal_cable_iv.16x.name=16x IV Universal Superconductor Cable
+
+tile.universal_cable_luv.1x.name=1x LuV Universal Superconductor Cable
+tile.universal_cable_luv.2x.name=2x LuV Universal Superconductor Cable
+tile.universal_cable_luv.4x.name=4x LuV Universal Superconductor Cable
+tile.universal_cable_luv.8x.name=8x LuV Universal Superconductor Cable
+tile.universal_cable_luv.16x.name=16x LuV Universal Superconductor Cable
+
+tile.universal_cable_zpm.1x.name=1x ZPM Universal Superconductor Cable
+tile.universal_cable_zpm.2x.name=2x ZPM Universal Superconductor Cable
+tile.universal_cable_zpm.4x.name=4x ZPM Universal Superconductor Cable
+tile.universal_cable_zpm.8x.name=8x ZPM Universal Superconductor Cable
+tile.universal_cable_zpm.16x.name=16x ZPM Universal Superconductor Cable
+
+tile.universal_cable_uv.1x.name=1x UV Universal Superconductor Cable
+tile.universal_cable_uv.2x.name=2x UV Universal Superconductor Cable
+tile.universal_cable_uv.4x.name=4x UV Universal Superconductor Cable
+tile.universal_cable_uv.8x.name=8x UV Universal Superconductor Cable
+tile.universal_cable_uv.16x.name=16x UV Universal Superconductor Cable
+
+tile.universal_cable_uhv.1x.name=1x UHV Universal Superconductor Cable
+tile.universal_cable_uhv.2x.name=2x UHV Universal Superconductor Cable
+tile.universal_cable_uhv.4x.name=4x UHV Universal Superconductor Cable
+tile.universal_cable_uhv.8x.name=8x UHV Universal Superconductor Cable
+tile.universal_cable_uhv.16x.name=16x UHV Universal Superconductor Cable
+
+tile.universal_cable_uev.1x.name=1x UEV Universal Superconductor Cable
+tile.universal_cable_uev.2x.name=2x UEV Universal Superconductor Cable
+tile.universal_cable_uev.4x.name=4x UEV Universal Superconductor Cable
+tile.universal_cable_uev.8x.name=8x UEV Universal Superconductor Cable
+tile.universal_cable_uev.16x.name=16x UEV Universal Superconductor Cable
+
+tile.universal_cable_uiv.1x.name=1x UIV Universal Superconductor Cable
+tile.universal_cable_uiv.2x.name=2x UIV Universal Superconductor Cable
+tile.universal_cable_uiv.4x.name=4x UIV Universal Superconductor Cable
+tile.universal_cable_uiv.8x.name=8x UIV Universal Superconductor Cable
+tile.universal_cable_uiv.16x.name=16x UIV Universal Superconductor Cable
+
+tile.universal_cable_umv.1x.name=1x UMV Universal Superconductor Cable
+tile.universal_cable_umv.2x.name=2x UMV Universal Superconductor Cable
+tile.universal_cable_umv.4x.name=4x UMV Universal Superconductor Cable
+tile.universal_cable_umv.8x.name=8x UMV Universal Superconductor Cable
+tile.universal_cable_umv.16x.name=16x UMV Universal Superconductor Cable
+
+tile.wireless_universal_transceiver.iv.name=IV Wireless Universal Transceiver
+tile.wireless_universal_transceiver.luv.name=LuV Wireless Universal Transceiver
+tile.wireless_universal_transceiver.zpm.name=ZPM Wireless Universal Transceiver
+tile.wireless_universal_transceiver.uv.name=UV Wireless Universal Transceiver
+tile.wireless_universal_transceiver.uhv.name=UHV Wireless Universal Transceiver
+tile.wireless_universal_transceiver.uev.name=UEV Wireless Universal Transceiver
+tile.wireless_universal_transceiver.uiv.name=UIV Wireless Universal Transceiver
+tile.wireless_universal_transceiver.umv.name=UMV Wireless Universal Transceiver
+
+item.wireless_universal_linker.name=Wireless Universal Linker
+
+tooltip.gtnhuniversalcable.voltage=Max Voltage: %s EU/t (%s) [0 Loss]
+tooltip.gtnhuniversalcable.amperage=Amperage: %dA | Max Power: %s EU/t
+tooltip.gtnhuniversalcable.adaptive=Built-in Active Transformer: adapts to any receiver voltage
+tooltip.gtnhuniversalcable.ae2=AE2 Network: 1 channel per line/group, unlimited devices
+tooltip.gtnhuniversalcable.cutter=GT Cable Rules: use Wire Cutter to toggle connections
+tooltip.gtnhuniversalcable.mix_warning=WARNING: Mixing tiers burns lower-tier cables; overcurrent burns thin cables
+tooltip.gtnhuniversalcable.wireless_cap=Max Wireless Power: %s EU/t (configurable 1A-16A in GUI)
+tooltip.gtnhuniversalcable.wireless_desc=Cross-dimensional GTEU + AE2 wireless link, right-click for GUI
+tooltip.gtnhuniversalcable.linker_usage=Sneak+RClick transceiver to copy channel, RClick to bind
+tooltip.gtnhuniversalcable.linker_bound=Stored Channel: %s
+
+waila.gtnhuniversalcable.spec=Spec: %s %s (Max %s EU/p)
+waila.gtnhuniversalcable.throughput=Throughput: %s / %s EU/t
+waila.gtnhuniversalcable.ae_status=AE2: 1 channel used (%d devices hosted)
+waila.gtnhuniversalcable.wireless_channel=Wireless Channel: %s [%s]
+waila.gtnhuniversalcable.wireless_nodes=Online Nodes: %d

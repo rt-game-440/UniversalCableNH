@@ -1,0 +1,81 @@
+itemGroup.gtnhuniversalcable=GTNH 万用线缆
+
+# 有线万用线缆（IV ~ UMV，1x ~ 16x）
+tile.universal_cable_iv.1x.name=1x IV 万用超导线缆
+tile.universal_cable_iv.2x.name=2x IV 万用超导线缆
+tile.universal_cable_iv.4x.name=4x IV 万用超导线缆
+tile.universal_cable_iv.8x.name=8x IV 万用超导线缆
+tile.universal_cable_iv.16x.name=16x IV 万用超导线缆
+
+tile.universal_cable_luv.1x.name=1x LuV 万用超导线缆
+tile.universal_cable_luv.2x.name=2x LuV 万用超导线缆
+tile.universal_cable_luv.4x.name=4x LuV 万用超导线缆
+tile.universal_cable_luv.8x.name=8x LuV 万用超导线缆
+tile.universal_cable_luv.16x.name=16x LuV 万用超导线缆
+
+tile.universal_cable_zpm.1x.name=1x ZPM 万用超导线缆
+tile.universal_cable_zpm.2x.name=2x ZPM 万用超导线缆
+tile.universal_cable_zpm.4x.name=4x ZPM 万用超导线缆
+tile.universal_cable_zpm.8x.name=8x ZPM 万用超导线缆
+tile.universal_cable_zpm.16x.name=16x ZPM 万用超导线缆
+
+tile.universal_cable_uv.1x.name=1x UV 万用超导线缆
+tile.universal_cable_uv.2x.name=2x UV 万用超导线缆
+tile.universal_cable_uv.4x.name=4x UV 万用超导线缆
+tile.universal_cable_uv.8x.name=8x UV 万用超导线缆
+tile.universal_cable_uv.16x.name=16x UV 万用超导线缆
+
+tile.universal_cable_uhv.1x.name=1x UHV 万用超导线缆
+tile.universal_cable_uhv.2x.name=2x UHV 万用超导线缆
+tile.universal_cable_uhv.4x.name=4x UHV 万用超导线缆
+tile.universal_cable_uhv.8x.name=8x UHV 万用超导线缆
+tile.universal_cable_uhv.16x.name=16x UHV 万用超导线缆
+
+tile.universal_cable_uev.1x.name=1x UEV 万用超导线缆
+tile.universal_cable_uev.2x.name=2x UEV 万用超导线缆
+tile.universal_cable_uev.4x.name=4x UEV 万用超导线缆
+tile.universal_cable_uev.8x.name=8x UEV 万用超导线缆
+tile.universal_cable_uev.16x.name=16x UEV 万用超导线缆
+
+tile.universal_cable_uiv.1x.name=1x UIV 万用超导线缆
+tile.universal_cable_uiv.2x.name=2x UIV 万用超导线缆
+tile.universal_cable_uiv.4x.name=4x UIV 万用超导线缆
+tile.universal_cable_uiv.8x.name=8x UIV 万用超导线缆
+tile.universal_cable_uiv.16x.name=16x UIV 万用超导线缆
+
+tile.universal_cable_umv.1x.name=1x UMV 万用超导线缆
+tile.universal_cable_umv.2x.name=2x UMV 万用超导线缆
+tile.universal_cable_umv.4x.name=4x UMV 万用超导线缆
+tile.universal_cable_umv.8x.name=8x UMV 万用超导线缆
+tile.universal_cable_umv.16x.name=16x UMV 万用超导线缆
+
+# 无线万用收发器
+tile.wireless_universal_transceiver.iv.name=IV 无线万用收发器
+tile.wireless_universal_transceiver.luv.name=LuV 无线万用收发器
+tile.wireless_universal_transceiver.zpm.name=ZPM 无线万用收发器
+tile.wireless_universal_transceiver.uv.name=UV 无线万用收发器
+tile.wireless_universal_transceiver.uhv.name=UHV 无线万用收发器
+tile.wireless_universal_transceiver.uev.name=UEV 无线万用收发器
+tile.wireless_universal_transceiver.uiv.name=UIV 无线万用收发器
+tile.wireless_universal_transceiver.umv.name=UMV 无线万用收发器
+
+item.wireless_universal_linker.name=无线万用网络绑定器
+
+# Tooltip
+tooltip.gtnhuniversalcable.voltage=最高承受电压: %s EU/t (%s) [0 线损]
+tooltip.gtnhuniversalcable.amperage=额定电流: %dA | 最大功率: %s EU/t
+tooltip.gtnhuniversalcable.adaptive=内置有源变压：自适应任意接收端电压，绝不炸机
+tooltip.gtnhuniversalcable.ae2=AE2 网络：整条线缆/无线组仅占 1 频道，可挂载无限设备
+tooltip.gtnhuniversalcable.cutter=遵循 GT 导线连接规则：使用剪线钳手动开关连接
+tooltip.gtnhuniversalcable.mix_warning=警告：不同电压等级直连将烧毁低电压线缆；超流烧毁细线
+tooltip.gtnhuniversalcable.wireless_cap=最大无线功率: %s EU/t (可在界面调节 1A~16A)
+tooltip.gtnhuniversalcable.wireless_desc=跨维度无线传输 GTEU 与 AE2，右键打开管理面板
+tooltip.gtnhuniversalcable.linker_usage=潜行右键收发器复制频道，普通右键粘贴绑定
+tooltip.gtnhuniversalcable.linker_bound=已记录频道: %s
+
+# WAILA
+waila.gtnhuniversalcable.spec=规格: %s %s (最高 %s EU/p)
+waila.gtnhuniversalcable.throughput=吞吐: %s / %s EU/t
+waila.gtnhuniversalcable.ae_status=AE2: 占用 1 频道 (已承载 %d 台设备)
+waila.gtnhuniversalcable.wireless_channel=无线频道: %s [%s]
+waila.gtnhuniversalcable.wireless_nodes=在线节点: %d 个
