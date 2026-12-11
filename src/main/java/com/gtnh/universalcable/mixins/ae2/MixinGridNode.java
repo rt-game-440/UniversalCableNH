@@ -6,6 +6,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import com.gtnh.universalcable.ae2.IGridConnectionAccessor;
 import com.gtnh.universalcable.ae2.IUniversalChannelNode;
 
 import appeng.api.networking.IGridHost;
@@ -28,12 +29,12 @@ public abstract class MixinGridNode {
         if (!(this.getMachine() instanceof IUniversalChannelNode)) {
             return;
         }
-        // 万用线缆节点向上游汇报的频道数恒为 0 或 1
+        // 万用线缆节点向上游汇报的频道数恒为 0 或 1（读取本轮实时 usedChannels，而非上一轮 lastUsedChannels）
         GridNode self = (GridNode) (Object) this;
         int childSum = 0;
         for (var connection : self.getConnections()) {
             if (connection instanceof appeng.me.GridConnection gc && gc.getControllerRoute() == self) {
-                childSum += gc.getUsedChannels();
+                childSum += ((IGridConnectionAccessor) gc).uc$getPendingUsedChannels();
             }
         }
         int effective = (childSum > 0 || consumesChannel) ? 1 : 0;

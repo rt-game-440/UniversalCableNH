@@ -173,7 +173,7 @@ public class TileEntityUniversalCable extends TileEntity
     public void validate() {
         super.validate();
         if (worldObj != null && !worldObj.isRemote) {
-            ensureAEGridNode();
+            // 延迟到下一 tick 启动初始化 AE2 节点和拓扑，避免区块加载期间跨区块递归死锁
             CableNetworkManager.INSTANCE.scheduleTopologyRebuild(this);
         }
     }
@@ -323,6 +323,17 @@ public class TileEntityUniversalCable extends TileEntity
         if (aeGridNode == null) {
             ensureAEGridNode();
         } else {
+            // 主动清理已通过剪线钳断开的旧 AE2 连接，避免 updateState 只增不删
+            java.util.List<appeng.api.networking.IGridConnection> toDestroy = new java.util.ArrayList<>();
+            for (appeng.api.networking.IGridConnection conn : aeGridNode.getConnections()) {
+                ForgeDirection dir = conn.getDirection(aeGridNode);
+                if (dir != ForgeDirection.UNKNOWN && !isConnectedTo(dir)) {
+                    toDestroy.add(conn);
+                }
+            }
+            for (appeng.api.networking.IGridConnection conn : toDestroy) {
+                conn.destroy();
+            }
             aeGridNode.updateState();
         }
     }

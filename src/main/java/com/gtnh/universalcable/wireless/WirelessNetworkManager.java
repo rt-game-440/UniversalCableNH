@@ -34,8 +34,30 @@ public final class WirelessNetworkManager {
     public static final WirelessNetworkManager INSTANCE = new WirelessNetworkManager();
 
     private final Map<UUID, WirelessRuntimeGroup> groups = new HashMap<>();
+    private final Set<TileEntityWirelessTransceiver> pendingInitNodes = Collections.newSetFromMap(
+        new IdentityHashMap<>());
 
     private WirelessNetworkManager() {}
+
+    public void scheduleInit(TileEntityWirelessTransceiver node) {
+        if (node != null && !node.isInvalid() && node.getWorldObj() != null && !node.getWorldObj().isRemote) {
+            pendingInitNodes.add(node);
+        }
+    }
+
+    public void processPendingInits() {
+        if (pendingInitNodes.isEmpty()) return;
+        List<TileEntityWirelessTransceiver> batch = new ArrayList<>(pendingInitNodes);
+        pendingInitNodes.clear();
+        for (TileEntityWirelessTransceiver node : batch) {
+            if (node.isNodeValid()) {
+                node.getInternalGridNode();
+                if (node.getChannelId() != null) {
+                    registerNode(node.getChannelId(), node);
+                }
+            }
+        }
+    }
 
     public void registerNode(UUID channelId, TileEntityWirelessTransceiver node) {
         if (channelId == null || node == null || !node.isNodeValid()) return;
@@ -92,6 +114,7 @@ public final class WirelessNetworkManager {
     }
 
     public void clearAll() {
+        pendingInitNodes.clear();
         for (WirelessRuntimeGroup group : groups.values()) {
             group.destroyAllAEConnections();
         }

@@ -175,10 +175,7 @@ public class TileEntityWirelessTransceiver extends TileEntity
     public void validate() {
         super.validate();
         if (worldObj != null && !worldObj.isRemote) {
-            ensureAEGridNode();
-            if (channelId != null) {
-                WirelessNetworkManager.INSTANCE.registerNode(channelId, this);
-            }
+            WirelessNetworkManager.INSTANCE.scheduleInit(this);
         }
     }
 

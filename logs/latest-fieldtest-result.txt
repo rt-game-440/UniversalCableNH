@@ -1,0 +1,11 @@
+[PASS] T1_REG_AND_RECIPES : 8档40规格线缆 + 8档无线收发器 + 绑定器已注册；GT组装机实测命中 49 条配方
+[PASS] T2_ZERO_TICK_PERF : 真实放置 500 根万用线缆，tickingTE=0，100次注入平均 0.0153 ms/tick
+[PASS] T3_CUTTER_MANUAL_CONN : 默认不自动乱连，剪线钳切换双向连接/断开均精确生效
+[PASS] T6_MIXED_TIER_BURNOUT : 真实世界 IV 16x 与 ZPM 1x 相连后 IV 立即过压烧毁(tile.air)，ZPM 存活
+[PASS] T8_OVERVOLTAGE_INPUT : ZPM 131072V 注入 IV 线缆后线缆立即烧毁、返回 0A、下游 LV 真实机器安然无恙
+[PASS] T4_REAL_GT_ADAPTIVE_POWER : IV 8192V 16A 直连 LV~IV 5台真实 GT 机器全部安全通电零爆炸: T1(inV=32,EU=320) T2(inV=128,EU=1280) T3(inV=512,EU=5120) T4(inV=2048,EU=20480) T5(inV=8192,EU=81920) 
+[PASS] T7_BOTTLENECK_OVERCURRENT : IV 1x+16x 混接通入 4A 后 1x 细线真实烧毁(tile.air)，16x 粗线存活
+[PASS] T5_REAL_AE2_SINGLE_CHANNEL_40_DEVICES : 40/40 台真实 ME 接口全部在线，上游 8 频道中继精确占用 2 频道(自身1+线缆1)，线缆入口精确上报 1 频道，统计承载 40 台
+[PASS] T9_REAL_WIRELESS_ONE_TO_MANY : 跨 64 格一对多无线网络：B处 3/3 台 GT 机器全部安全通电 (inV=32,EU=320) (inV=512,EU=5120) (inV=8192,EU=81920) ，C处 40/40 台真实 ME 接口全部在线
+[PASS] T10_WIRELESS_HUB_RECOVERY : 无线 Hub 破坏重建后 AE2 星型网络自动恢复，C处 40/40 台 ME 接口重新全线在线，零鬼影异常
+=== SUMMARY: 10 PASSED, 0 FAILED (TOTAL 10) ===

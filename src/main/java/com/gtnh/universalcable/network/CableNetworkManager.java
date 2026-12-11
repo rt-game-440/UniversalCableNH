@@ -55,6 +55,7 @@ public final class CableNetworkManager {
     @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.START) {
+            com.gtnh.universalcable.wireless.WirelessNetworkManager.INSTANCE.processPendingInits();
             if (!pendingRebuildCables.isEmpty()) {
                 List<TileEntityUniversalCable> batch = new ArrayList<>(pendingRebuildCables);
                 pendingRebuildCables.clear();
@@ -63,6 +64,7 @@ public final class CableNetworkManager {
                     if (seed.isInvalid() || seed.getWorldObj() == null || visited.contains(seed)) {
                         continue;
                     }
+                    seed.getGridNode(ForgeDirection.UNKNOWN);
                     rebuildConnectedComponent(seed, visited);
                 }
             }
@@ -120,6 +122,7 @@ public final class CableNetworkManager {
         for (ICableNode node : network.getNodes()) {
             if (node instanceof TileEntityUniversalCable cable) {
                 cable.setEnergyNetwork(network);
+                pendingRebuildCables.remove(cable);
             }
         }
 

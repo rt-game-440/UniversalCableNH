@@ -34,9 +34,9 @@ public final class WorldEndpointAdapters {
             return null;
         }
 
-        // 1. GT IBasicEnergyContainer（几乎所有 GT 单方块机器、多方块能源仓、电池箱）
+        // 1. GT IBasicEnergyContainer（使用 waitForActive=false，确保刚放下的 GT 机器也能立刻入网，彻底避免后放机器不通电）
         if (neighbor instanceof IBasicEnergyContainer container) {
-            if (container.inputEnergyFrom(intoSide)) {
+            if (container.inputEnergyFrom(intoSide, false)) {
                 return new GTBasicContainerEndpoint(neighbor, container, intoSide);
             }
             return null;
@@ -44,7 +44,7 @@ public final class WorldEndpointAdapters {
 
         // 2. GT 原生线缆或其他纯 IEnergyConnected
         if (neighbor instanceof IEnergyConnected energyConnected) {
-            if (energyConnected.inputEnergyFrom(intoSide)) {
+            if (energyConnected.inputEnergyFrom(intoSide, false)) {
                 return new GTEnergyConnectedEndpoint(neighbor, energyConnected, intoSide);
             }
             return null;
@@ -82,7 +82,7 @@ public final class WorldEndpointAdapters {
 
         @Override
         public boolean isValid() {
-            return !tile.isInvalid() && tile.getWorldObj() != null && container.inputEnergyFrom(side);
+            return !tile.isInvalid() && tile.getWorldObj() != null && container.inputEnergyFrom(side, false);
         }
 
         @Override
@@ -132,7 +132,7 @@ public final class WorldEndpointAdapters {
 
         @Override
         public boolean isValid() {
-            return !tile.isInvalid() && tile.getWorldObj() != null && connected.inputEnergyFrom(side);
+            return !tile.isInvalid() && tile.getWorldObj() != null && connected.inputEnergyFrom(side, false);
         }
 
         @Override

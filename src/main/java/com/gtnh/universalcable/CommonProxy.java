@@ -15,6 +15,8 @@ import com.gtnh.universalcable.item.ItemWirelessLinker;
 import com.gtnh.universalcable.network.CableNetworkManager;
 import com.gtnh.universalcable.network.CableTier;
 import com.gtnh.universalcable.recipe.UniversalCableRecipes;
+import com.gtnh.universalcable.test.CommandUniversalCableTest;
+import com.gtnh.universalcable.test.FieldTestRunner;
 import com.gtnh.universalcable.tile.TileEntityUniversalCable;
 import com.gtnh.universalcable.tile.TileEntityWirelessTransceiver;
 import com.gtnh.universalcable.wireless.WirelessNetworkManager;
@@ -25,6 +27,7 @@ import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLInterModComms;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
+import cpw.mods.fml.common.event.FMLServerStartingEvent;
 import cpw.mods.fml.common.event.FMLServerStoppingEvent;
 import cpw.mods.fml.common.registry.GameRegistry;
 
@@ -69,6 +72,7 @@ public class CommonProxy {
             UniversalCableMod.MODID + ":wireless_transceiver");
 
         FMLCommonHandler.instance().bus().register(CableNetworkManager.INSTANCE);
+        FMLCommonHandler.instance().bus().register(FieldTestRunner.INSTANCE);
     }
 
     public void init(FMLInitializationEvent event) {
@@ -82,6 +86,10 @@ public class CommonProxy {
 
     public void postInit(FMLPostInitializationEvent event) {
         UniversalCableRecipes.registerRecipes();
+    }
+
+    public void serverStarting(FMLServerStartingEvent event) {
+        event.registerServerCommand(new CommandUniversalCableTest());
     }
 
     public void serverStopping(FMLServerStoppingEvent event) {
