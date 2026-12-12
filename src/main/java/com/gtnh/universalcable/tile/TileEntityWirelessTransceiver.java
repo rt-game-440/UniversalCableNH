@@ -111,6 +111,10 @@ public class TileEntityWirelessTransceiver extends TileEntity
         if (worldObj != null && !worldObj.isRemote) {
             if (this.channelId != null) {
                 WirelessNetworkManager.INSTANCE.unregisterNode(this.channelId, this);
+                if (!this.channelId.equals(newChannelId)) {
+                    WirelessNetworkStorage.get()
+                        .removeNode(this.channelId, worldObj.provider.dimensionId, xCoord, yCoord, zCoord);
+                }
             }
         }
         this.channelId = newChannelId;
@@ -119,10 +123,39 @@ public class TileEntityWirelessTransceiver extends TileEntity
         if (worldObj != null) {
             worldObj.markBlockForUpdate(xCoord, yCoord, zCoord);
             if (!worldObj.isRemote && this.channelId != null) {
+                WirelessNetworkStorage.get()
+                    .recordNode(this.channelId, worldObj.provider.dimensionId, xCoord, yCoord, zCoord, getTier());
                 ensureAEGridNode();
                 WirelessNetworkManager.INSTANCE.registerNode(this.channelId, this);
             }
         }
+    }
+
+    /**
+     * 区块加载入世时检查是否在该节点未加载期间发生过整组频道升级；
+     * 若命中待升级目标等级则先原地切换 metadata，再登记到存储。
+     */
+    public void applyPendingUpgradeIfNeeded() {
+        if (worldObj == null || worldObj.isRemote || channelId == null || burnedOut) return;
+        int dim = worldObj.provider.dimensionId;
+        WirelessNetworkStorage storage = WirelessNetworkStorage.get();
+        CableTier pending = storage.consumePendingUpgrade(channelId, dim, xCoord, yCoord, zCoord);
+        if (pending != null && getTier() != pending) {
+            hotSwapTier(pending);
+        } else {
+            storage.recordNode(channelId, dim, xCoord, yCoord, zCoord, getTier());
+        }
+    }
+
+    /** 原地零中断变更收发器等级（修改方块 metadata，保留 TileEntity 与 AE2 节点及星型连接）。 */
+    public void hotSwapTier(CableTier targetTier) {
+        if (worldObj == null || worldObj.isRemote || targetTier == null || burnedOut) return;
+        int targetMeta = targetTier.ordinal();
+        if (getBlockMetadata() != targetMeta) {
+            worldObj.setBlockMetadataWithNotify(xCoord, yCoord, zCoord, targetMeta, 3);
+        }
+        markDirty();
+        worldObj.markBlockForUpdate(xCoord, yCoord, zCoord);
     }
 
     public void bindOrCreateByName(String name, EntityPlayer player) {
@@ -281,6 +314,7 @@ public class TileEntityWirelessTransceiver extends TileEntity
         burnedOut = true;
         if (channelId != null) {
             WirelessNetworkManager.INSTANCE.unregisterNode(channelId, this);
+            WirelessNetworkStorage.get().removeNode(channelId, worldObj.provider.dimensionId, xCoord, yCoord, zCoord);
         }
         destroyAEGridNode();
         if (UniversalConfig.enableBurnoutFireEffect) {

@@ -42,12 +42,14 @@ public class ItemWirelessLinker extends Item {
     @Override
     public boolean onItemUseFirst(ItemStack stack, EntityPlayer player, World world, int x, int y, int z, int side,
         float hitX, float hitY, float hitZ) {
+        // Forge 1.7.10 中客户端 onItemUseFirst 返回 true 会跳过发送 C08PacketPlayerBlockPlacement，
+        // 必须返回 false 让服务端收到右键包后再拦截处理。
+        if (world.isRemote) {
+            return false;
+        }
         TileEntity te = world.getTileEntity(x, y, z);
         if (!(te instanceof TileEntityWirelessTransceiver wt)) {
             return false;
-        }
-        if (world.isRemote) {
-            return true;
         }
 
         if (player.isSneaking()) {
@@ -76,6 +78,12 @@ public class ItemWirelessLinker extends Item {
                 new ChatComponentText(EnumChatFormatting.AQUA + "[万用线缆] 已将收发器绑定至无线频道: " + name));
             return true;
         }
+    }
+
+    @Override
+    public boolean onItemUse(ItemStack stack, EntityPlayer player, World world, int x, int y, int z, int side,
+        float hitX, float hitY, float hitZ) {
+        return world.isRemote && world.getTileEntity(x, y, z) instanceof TileEntityWirelessTransceiver;
     }
 
     @Override

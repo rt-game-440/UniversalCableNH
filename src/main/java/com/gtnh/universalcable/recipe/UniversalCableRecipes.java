@@ -89,6 +89,25 @@ public final class UniversalCableRecipes {
             registered++;
         }
 
+        // 万用升级工具配方（IV 阶段即可制作）
+        {
+            ItemStack ivCables = UniversalCables.stack(CableTier.IV, 2);
+            ItemStack dense2 = AEApi.instance().definitions().parts().cableDense().stack(AEColor.Transparent, 2);
+            GTValues.RA.stdBuilder()
+                .itemInputs(
+                    ivCables,
+                    ItemList.Emitter_IV.get(1L),
+                    ItemList.Sensor_IV.get(1L),
+                    dense2,
+                    GTUtility.getIntegratedCircuit(4))
+                .fluidInputs(Materials.SolderingAlloy.getMolten(288L))
+                .itemOutputs(new ItemStack(CommonProxy.ITEM_UNIVERSAL_UPGRADER, 1))
+                .duration(100)
+                .eut(1920L)
+                .addTo(RecipeMaps.assemblerRecipes);
+            registered++;
+        }
+
         UniversalCableMod.LOG.info("Registered {} GTNH assembler recipes for Universal Cable NH.", registered);
     }
 

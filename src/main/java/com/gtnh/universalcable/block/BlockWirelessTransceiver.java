@@ -17,9 +17,11 @@ import net.minecraft.world.World;
 import com.cleanroommc.modularui.factory.GuiFactories;
 import com.gtnh.universalcable.CommonProxy;
 import com.gtnh.universalcable.UniversalCableMod;
+import com.gtnh.universalcable.item.ItemUniversalUpgrader;
 import com.gtnh.universalcable.item.ItemWirelessLinker;
 import com.gtnh.universalcable.network.CableTier;
 import com.gtnh.universalcable.tile.TileEntityWirelessTransceiver;
+import com.gtnh.universalcable.wireless.WirelessNetworkStorage;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -85,13 +87,25 @@ public class BlockWirelessTransceiver extends BlockContainer {
     public boolean onBlockActivated(World world, int x, int y, int z, EntityPlayer player, int side, float hitX,
         float hitY, float hitZ) {
         ItemStack held = player.getCurrentEquippedItem();
-        if (held != null && held.getItem() instanceof ItemWirelessLinker) {
+        if (held != null
+            && (held.getItem() instanceof ItemWirelessLinker || held.getItem() instanceof ItemUniversalUpgrader)) {
             return false;
         }
         if (!world.isRemote) {
             GuiFactories.tileEntity().open(player, x, y, z);
         }
         return true;
+    }
+
+    @Override
+    public void breakBlock(World world, int x, int y, int z, Block block, int meta) {
+        if (!world.isRemote) {
+            TileEntity te = world.getTileEntity(x, y, z);
+            if (te instanceof TileEntityWirelessTransceiver wt && wt.getChannelId() != null) {
+                WirelessNetworkStorage.get().removeNode(wt.getChannelId(), world.provider.dimensionId, x, y, z);
+            }
+        }
+        super.breakBlock(world, x, y, z, block, meta);
     }
 
     @Override

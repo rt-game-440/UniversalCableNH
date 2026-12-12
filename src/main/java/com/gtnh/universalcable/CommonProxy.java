@@ -4,18 +4,21 @@ import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.item.Item;
 import net.minecraftforge.common.MinecraftForge;
 
+import com.cleanroommc.modularui.factory.GuiManager;
 import com.gtnh.universalcable.ae2.UniversalChannelStats;
 import com.gtnh.universalcable.cable.CablePlacementHandler;
 import com.gtnh.universalcable.cable.UniversalCables;
 import com.gtnh.universalcable.hatch.UniversalIO;
 import com.gtnh.universalcable.block.BlockWirelessTransceiver;
 import com.gtnh.universalcable.block.ItemBlockWirelessTransceiver;
+import com.gtnh.universalcable.item.ItemUniversalUpgrader;
 import com.gtnh.universalcable.item.ItemWirelessLinker;
 import com.gtnh.universalcable.network.CableNetworkManager;
 import com.gtnh.universalcable.recipe.UniversalCableRecipes;
 import com.gtnh.universalcable.test.CommandUniversalCableTest;
 import com.gtnh.universalcable.test.FieldTestRunner;
 import com.gtnh.universalcable.tile.TileEntityWirelessTransceiver;
+import com.gtnh.universalcable.upgrade.UpgradeGuiFactory;
 import com.gtnh.universalcable.wireless.WirelessNetworkManager;
 
 import cpw.mods.fml.common.FMLCommonHandler;
@@ -32,6 +35,7 @@ public class CommonProxy {
 
     public static BlockWirelessTransceiver BLOCK_WIRELESS_TRANSCEIVER;
     public static ItemWirelessLinker ITEM_WIRELESS_LINKER;
+    public static ItemUniversalUpgrader ITEM_UNIVERSAL_UPGRADER;
 
     public static final CreativeTabs CREATIVE_TAB = new CreativeTabs(UniversalCableMod.MODID) {
 
@@ -52,6 +56,11 @@ public class CommonProxy {
 
         ITEM_WIRELESS_LINKER = new ItemWirelessLinker();
         GameRegistry.registerItem(ITEM_WIRELESS_LINKER, "wireless_universal_linker");
+
+        ITEM_UNIVERSAL_UPGRADER = new ItemUniversalUpgrader();
+        GameRegistry.registerItem(ITEM_UNIVERSAL_UPGRADER, "universal_upgrade_tool");
+
+        GuiManager.registerFactory(UpgradeGuiFactory.INSTANCE);
 
         GameRegistry.registerTileEntity(
             TileEntityWirelessTransceiver.class,

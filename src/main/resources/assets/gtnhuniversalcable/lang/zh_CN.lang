@@ -63,3 +63,39 @@ uc.io.none=未染色
 uc.io.sides0=AE 接线：仅正面
 uc.io.sides1=AE 接线：六面
 uc.io.back=返回万用IO仓主菜单 (Esc)
+
+# 万用升级工具
+item.universal_upgrade_tool.name=万用升级工具
+tooltip.gtnhuniversalcable.upgrader_usage=右键万用线缆或无线收发器打开面板，一键无损升级整串/同频道
+tooltip.gtnhuniversalcable.upgrader_me_hint=潜行右键 ME 安全终端（或放入编码槽）可绑定远程 ME 网络
+tooltip.gtnhuniversalcable.upgrader_bound=已绑定远程 ME 网络
+tooltip.gtnhuniversalcable.upgrader_unbound=未绑定远程 ME（仍可自动使用目标所连 ME 或背包无线终端）
+
+gui.gtnhuniversalcable.upgrader.title_cable=万用升级工具 - 有线线缆
+gui.gtnhuniversalcable.upgrader.title_wireless=万用升级工具 - 无线 [%s]
+gui.gtnhuniversalcable.upgrader.title_wireless_single=万用升级工具 - 单个无线收发器
+gui.gtnhuniversalcable.upgrader.summary_simple=当前等级: %s · 共 %d 个节点
+gui.gtnhuniversalcable.upgrader.summary_wireless=当前: %s · 在线 %d + 未加载 %d = 共 %d 个
+gui.gtnhuniversalcable.upgrader.select_tier=选择目标电压等级 (* 为当前等级):
+gui.gtnhuniversalcable.upgrader.already_tier=当前已为 %s 等级，无需转换
+gui.gtnhuniversalcable.upgrader.need_item=需要: %s x %d
+gui.gtnhuniversalcable.upgrader.creative_free=创造模式：免消耗材料，直接无损升级
+gui.gtnhuniversalcable.upgrader.no_change=请选择与当前不同的目标等级
+gui.gtnhuniversalcable.upgrader.stock_ok=背包: %d | ME网络: %d | 材料充足
+gui.gtnhuniversalcable.upgrader.stock_missing=背包: %d | ME网络: %d | 缺少: %d
+gui.gtnhuniversalcable.upgrader.downgrade_warn=警告: 目标低于当前等级，请确认供电电压不超限
+gui.gtnhuniversalcable.upgrader.return_preview=升级后返还: %s 等级原物品 x %d
+gui.gtnhuniversalcable.upgrader.me_sources=已检测可用 ME 网络: %d 个
+gui.gtnhuniversalcable.upgrader.btn_confirm=一键无损切换至 %s (%d 个)
+gui.gtnhuniversalcable.upgrader.btn_missing=材料不足 (缺少 %d 个)
+gui.gtnhuniversalcable.upgrader.btn_same=已处于当前等级
+gui.gtnhuniversalcable.upgrader.btn_denied=无操作权限
+gui.gtnhuniversalcable.upgrader.footer_hint=提示: 潜行右键 ME 安全终端可绑定远程 ME
+
+msg.gtnhuniversalcable.upgrader.me_bound=升级工具已绑定至该 ME 网络
+msg.gtnhuniversalcable.upgrade.invalid_target=目标已失效或不再是万用线缆/无线收发器
+msg.gtnhuniversalcable.upgrade.no_permission=你没有权限修改该线缆或无线频道
+msg.gtnhuniversalcable.upgrade.already_tier=全部节点已处于 %s 等级，无需升级
+msg.gtnhuniversalcable.upgrade.missing=材料不足，已取消升级！缺少 %s x %d（共需 %d，背包 %d，ME 网络 %d）
+msg.gtnhuniversalcable.upgrade.success_creative=已无损将 %d 个节点切换至 %s 等级（创造模式）
+msg.gtnhuniversalcable.upgrade.success=已无损将 %d 个节点切换至 %s 等级！扣除(背包 %d / ME %d)，返还(背包 %d / ME %d / 掉落 %d)

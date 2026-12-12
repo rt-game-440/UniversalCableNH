@@ -65,6 +65,7 @@ public final class FieldTestRunner {
     public static volatile com.cleanroommc.modularui.screen.ModularPanel ioPanel;
     public static volatile com.cleanroommc.modularui.screen.ModularPanel wirelessPanel;
     private IOFieldTest io(WorldServer world) { return new IOFieldTest(world, ox + 9, oy + 17, oz - 7); }
+    private UpgradeFieldTest upgrade(WorldServer world) { return new UpgradeFieldTest(world, ox + 22, oy + 17, oz + 7); }
 
     public static final FieldTestRunner INSTANCE = new FieldTestRunner();
     public static final boolean AUTO_TEST_ENABLED = Boolean.getBoolean("gtnhuniversalcable.autotest");
@@ -211,6 +212,7 @@ public final class FieldTestRunner {
                 safeRun("T29_SETUP", () -> hatches(world).setupHatches());
                 safeRun("T39_SETUP", () -> io(world).setup());
                 safeRun("T39_RECIPE", () -> pass("T39_RECIPE", io(world).recipe()));
+                safeRun("T49_UPGRADE_SETUP", () -> upgrade(world).setup());
                 safeRun("T30_SETUP_GLASS", () -> branch(world, false).setupBranch(false));
                 safeRun("T30_SETUP_DENSE", () -> branch(world, true).setupBranch(true));
                 counter = 0;
@@ -224,6 +226,7 @@ public final class FieldTestRunner {
                     safeRun("T28_TUNE", () -> remotePort(world).tuneRemotePort());
                     safeRun("T29_CONNECT", () -> hatches(world).connectHatches());
                     safeRun("T40_CONNECT", () -> io(world).connect());
+                    safeRun("T49_UPGRADE_CONNECT", () -> upgrade(world).connect());
                     safeRun("T30_CONNECT_GLASS", () -> branch(world, false).connectBranch());
                     safeRun("T30_CONNECT_DENSE", () -> branch(world, true).connectBranch());
                 }
@@ -284,6 +287,7 @@ public final class FieldTestRunner {
                 safeRun("T47_ROLES", () -> pass("T47_ROLES", io(world).restricted()));
                 safeRun("T42_STORAGE", () -> pass("T42_STORAGE", io(world).storage(false)));
                 safeRun("T45_FEED", () -> pass("T45_FEED", io(world).startProduction()));
+                safeRun("T49_UPGRADE_TOOL", () -> pass("T49_UPGRADE_TOOL", upgrade(world).verify()));
                 safeRun("T10_WIRELESS_HUB_RECOVERY", () -> verifyT10HubRecovery(world));
                 safeRun("T25_PLANES", () -> {
                     parts(world).verifyPlanes();

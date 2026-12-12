@@ -8,6 +8,16 @@
 $ErrorActionPreference = "Stop"
 
 if ([string]::IsNullOrWhiteSpace($PrismRoot)) {
+    $PrismRoot = [Environment]::GetEnvironmentVariable("PRISM_ROOT", "User")
+}
+if ([string]::IsNullOrWhiteSpace($PrismRoot)) {
+    $Lnk = Get-ChildItem "$env:USERPROFILE\Desktop", "$env:PUBLIC\Desktop" -Filter "*prism*.lnk" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($Lnk) {
+        $Target = (New-Object -ComObject WScript.Shell).CreateShortcut($Lnk.FullName).TargetPath
+        if ($Target -and (Test-Path $Target)) { $PrismRoot = Split-Path $Target }
+    }
+}
+if ([string]::IsNullOrWhiteSpace($PrismRoot)) {
     throw "请通过 -PrismRoot 参数或 PRISM_ROOT 环境变量指定 PrismLauncher 根目录。"
 }
 

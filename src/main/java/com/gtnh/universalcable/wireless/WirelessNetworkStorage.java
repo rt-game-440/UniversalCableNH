@@ -96,6 +96,40 @@ public class WirelessNetworkStorage extends WorldSavedData {
         return true;
     }
 
+    public void recordNode(UUID channelId, int dim, int x, int y, int z, CableTier tier) {
+        WirelessChannelInfo info = getChannel(channelId);
+        if (info == null || tier == null) return;
+        if (info.recordNode(new WirelessChannelInfo.NodePos(dim, x, y, z), tier)) {
+            markDirty();
+        }
+    }
+
+    public void removeNode(UUID channelId, int dim, int x, int y, int z) {
+        WirelessChannelInfo info = getChannel(channelId);
+        if (info == null) return;
+        if (info.removeNode(new WirelessChannelInfo.NodePos(dim, x, y, z))) {
+            markDirty();
+        }
+    }
+
+    public CableTier consumePendingUpgrade(UUID channelId, int dim, int x, int y, int z) {
+        WirelessChannelInfo info = getChannel(channelId);
+        if (info == null) return null;
+        CableTier pending = info.consumePendingUpgrade(new WirelessChannelInfo.NodePos(dim, x, y, z));
+        if (pending != null) {
+            markDirty();
+        }
+        return pending;
+    }
+
+    public void applyChannelUpgrade(UUID channelId, CableTier targetTier,
+        java.util.Set<WirelessChannelInfo.NodePos> upgradedOnlinePositions) {
+        WirelessChannelInfo info = getChannel(channelId);
+        if (info == null || targetTier == null) return;
+        info.applyChannelUpgrade(targetTier, upgradedOnlinePositions);
+        markDirty();
+    }
+
     @Override
     public void readFromNBT(NBTTagCompound tag) {
         channels.clear();
