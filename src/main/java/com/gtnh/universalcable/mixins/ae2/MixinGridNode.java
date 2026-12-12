@@ -43,9 +43,32 @@ public abstract class MixinGridNode implements IUniversalPathNode {
     @Unique
     private GridNode uc$universalEntry;
 
+    @Unique
+    private Object uc$groupKey;
+
     @Override
     public GridNode uc$getUniversalEntry() {
         return uc$universalEntry;
+    }
+
+    @Override
+    public int uc$getPendingChannels() {
+        return usedChannels;
+    }
+
+    @Override
+    public void uc$setPendingChannels(int channels) {
+        usedChannels = channels;
+    }
+
+    @Override
+    public Object uc$getGroupKey() {
+        return uc$groupKey;
+    }
+
+    @Override
+    public void uc$setGroupKey(Object groupKey) {
+        uc$groupKey = groupKey;
     }
 
     @Inject(method = "setControllerRoute", at = @At("TAIL"))

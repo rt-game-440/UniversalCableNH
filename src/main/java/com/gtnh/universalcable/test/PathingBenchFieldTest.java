@@ -8,12 +8,18 @@ import static net.minecraftforge.common.util.ForgeDirection.UNKNOWN;
 import static net.minecraftforge.common.util.ForgeDirection.UP;
 import static net.minecraftforge.common.util.ForgeDirection.WEST;
 
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+
 import net.minecraft.item.ItemStack;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.gtnh.universalcable.ae2.IUniversalPathingCache;
 import com.gtnh.universalcable.cable.MTEUniversalCable;
 import com.gtnh.universalcable.cable.UniversalCables;
 import com.gtnh.universalcable.network.CableSize;
@@ -21,9 +27,12 @@ import com.gtnh.universalcable.network.CableTier;
 
 import appeng.api.AEApi;
 import appeng.api.networking.IGrid;
+import appeng.api.networking.IGridConnection;
 import appeng.api.networking.IGridHost;
 import appeng.api.networking.IGridNode;
+import appeng.api.networking.pathing.IPathingGrid;
 import appeng.api.util.AEColor;
+import appeng.me.GridNode;
 import appeng.me.pathfinding.PathingCalculation;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 
@@ -31,7 +40,8 @@ import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
  * AE2 寻路性能基准：同样的线缆长度与设备数，万用线缆网络与原版致密线缆网络各算一次完整 PathingCalculation。
  * 原版网络里绝大多数设备拿不到频道、分配立即失败，因而它的耗时约等于 AE2 遍历这张网的固有成本；
  * 万用线缆网络全部设备在线，耗时应与之相当，说明万用线缆没有在寻路上额外放大开销。
- * 另含"万用线缆 → 原版玻璃线缆 → 12 台设备"的下游场景，用来暴露 AE2 的频道超限报错。
+ * 另含"万用线缆 → 原版玻璃线缆 → 12 台设备"的下游场景，用来暴露 AE2 的频道超限报错；
+ * 以及 T52：在万用线缆末端挂上/拆下设备，核对走了增量更新且结果与完整重算逐节点一致。
  */
 final class PathingBenchFieldTest {
 
@@ -118,10 +128,12 @@ final class PathingBenchFieldTest {
             bestDense = Math.min(bestDense, timeRound(dense));
         }
         double ratio = bestUniversal / bestDense;
+        double tickUniversal = timeRepathTick(universal), tickDense = timeRepathTick(dense);
         String detail = String.format(
-            "线缆 %d 格、设备 %d 台：万用 %d 节点 %.3f ms/次（在线 %d），原版致密 %d 节点 %.3f ms/次（在线 %d），耗时比 %.2f（上限 %.1f）",
+            "线缆 %d 格、设备 %d 台：万用 %d 节点 %.3f ms/次（在线 %d），原版致密 %d 节点 %.3f ms/次（在线 %d），耗时比 %.2f（上限 %.1f）；"
+                + "整次重算 tick（含启动事件与频道收尾）万用 %.3f ms / 致密 %.3f ms",
             LENGTH, devices, universal.getNodes().size(), bestUniversal, universalOnline, dense.getNodes().size(), bestDense,
-            denseOnline, ratio, MAX_RATIO);
+            denseOnline, ratio, MAX_RATIO, tickUniversal, tickDense);
         check(ratio <= MAX_RATIO, detail);
         return detail;
     }
@@ -130,6 +142,140 @@ final class PathingBenchFieldTest {
         int online = countOnline(downstreamZ(), 3, 1);
         check(online == 12, "万用线缆下游原版线缆上的设备在线 " + online + "/12");
         return "万用线缆下游接原版玻璃线缆，12/12 台接口在线（报错日志由 run_fieldtest.ps1 统计）";
+    }
+
+    // ==================== T52：增量寻路 ====================
+
+    private static int incBefore, fullBefore;
+    private static boolean incAborted;
+    private static final List<String> incNotes = new ArrayList<>();
+
+    /**
+     * 跨 tick 的增量寻路对照，每步之间需隔至少 2 tick（AE 设备在放置后的下一 tick 才入网）。
+     * 返回非 null 时为最终报告。
+     */
+    String incrementalStep(int step) {
+        if (step > 0 && incAborted) {
+            clearExtras();
+            return null;
+        }
+        try {
+            return runIncrementalStep(step);
+        } catch (RuntimeException | AssertionError e) {
+            incAborted = true;
+            clearExtras();
+            throw e;
+        }
+    }
+
+    private String runIncrementalStep(int step) {
+        IGrid grid = grid(x - 1, universalZ());
+        check(grid != null, "万用线缆网络不存在");
+        IUniversalPathingCache cache = (IUniversalPathingCache) grid.getCache(IPathingGrid.class);
+        switch (step) {
+            case 0 -> {
+                incAborted = false;
+                incNotes.clear();
+                mark(cache);
+                attach(LENGTH);
+                return null;
+            }
+            case 1 -> {
+                expect(cache, true, "末端挂上 1 台接口");
+                check(online(LENGTH) == 1, "增量挂上的接口未在线");
+                incNotes.add(String.format("挂上 增量 %.3f ms", cache.uc$getLastUpdateNanos() / 1e6));
+                incNotes.add(compareWithFull(grid, cache));
+                mark(cache);
+                clearExtras();
+                return null;
+            }
+            case 2 -> {
+                expect(cache, true, "末端拆下 1 台接口");
+                incNotes.add(String.format("拆下 增量 %.3f ms", cache.uc$getLastUpdateNanos() / 1e6));
+                incNotes.add(compareWithFull(grid, cache));
+                mark(cache);
+                attach(LENGTH);
+                attach(LENGTH + 1);
+                return null;
+            }
+            case 3 -> {
+                expect(cache, false, "末端挂上 2 台相连接口（非叶子）");
+                check(online(LENGTH) == 1 && online(LENGTH + 1) == 1, "两台相连接口未全部在线");
+                incNotes.add(compareWithFull(grid, cache));
+                mark(cache);
+                clearExtras();
+                return null;
+            }
+            default -> {
+                expect(cache, false, "末端拆下 2 台相连接口（非叶子）");
+                incNotes.add(compareWithFull(grid, cache));
+                clearExtras();
+                return "叶子设备挂上/拆下走增量、相连设备回退完整重算，结果均与完整重算逐节点一致；" + String.join("；", incNotes);
+            }
+        }
+    }
+
+    private void attach(int offset) {
+        place(AEApi.instance().definitions().blocks().iface().maybeStack(1).get(), x + offset, universalZ());
+        cable(x + LENGTH - 1, universalZ()).connect(EAST);
+    }
+
+    private void clearExtras() {
+        world.setBlockToAir(x + LENGTH, y, universalZ());
+        world.setBlockToAir(x + LENGTH + 1, y, universalZ());
+    }
+
+    private int online(int offset) {
+        if (!(world.getTileEntity(x + offset, y, universalZ()) instanceof IGridHost host)) return 0;
+        IGridNode node = host.getGridNode(UNKNOWN);
+        return node != null && node.isActive() && node.meetsChannelRequirements() ? 1 : 0;
+    }
+
+    private static void mark(IUniversalPathingCache cache) {
+        incBefore = cache.uc$getIncrementalUpdates();
+        fullBefore = cache.uc$getFullUpdates();
+    }
+
+    private static void expect(IUniversalPathingCache cache, boolean incremental, String what) {
+        int inc = cache.uc$getIncrementalUpdates() - incBefore, full = cache.uc$getFullUpdates() - fullBefore;
+        boolean ok = incremental ? inc == 1 && full == 0 : inc == 0 && full >= 1;
+        check(ok, what + "：期望" + (incremental ? "仅 1 次增量更新" : "回退完整重算") + "，实际增量 " + inc + " 次、完整 " + full
+            + " 次，回退原因：" + cache.uc$getFallbackReason());
+    }
+
+    /** 记录当前（增量得到的）频道状态，强制完整重算后逐节点、逐连接比对，并比对总数与万用组设备计数。 */
+    private String compareWithFull(IGrid grid, IUniversalPathingCache cache) {
+        Map<Object, Integer> before = snapshot(grid);
+        int inUse = cache.uc$getChannelsInUse(), byBlocks = cache.uc$getChannelsByBlocks();
+        int devices = cable(x, universalZ()).getHostedAEDeviceCount();
+
+        IPathingGrid pg = grid.getCache(IPathingGrid.class);
+        pg.repath();
+        pg.onUpdateTick();
+        Map<Object, Integer> after = snapshot(grid);
+        int fullDevices = cable(x, universalZ()).getHostedAEDeviceCount();
+
+        List<String> diffs = new ArrayList<>();
+        if (before.size() != after.size()) diffs.add("条目数 " + before.size() + " vs " + after.size());
+        for (Map.Entry<Object, Integer> e : after.entrySet()) {
+            Integer mine = before.get(e.getKey());
+            if (!e.getValue().equals(mine) && diffs.size() < 4) diffs.add(e.getKey() + " 增量=" + mine + " 完整=" + e.getValue());
+        }
+        if (inUse != cache.uc$getChannelsInUse()) diffs.add("channelsInUse " + inUse + " vs " + cache.uc$getChannelsInUse());
+        if (byBlocks != cache.uc$getChannelsByBlocks()) diffs.add("channelsByBlocks " + byBlocks + " vs " + cache.uc$getChannelsByBlocks());
+        if (devices != fullDevices) diffs.add("组设备数 " + devices + " vs " + fullDevices);
+        check(diffs.isEmpty(), "增量结果与完整重算不一致：" + String.join("；", diffs));
+        return String.format("比对 %d 项一致（频道 %d、组设备 %d，完整重算 %.3f ms）", after.size(), inUse, devices,
+            cache.uc$getLastUpdateNanos() / 1e6);
+    }
+
+    private static Map<Object, Integer> snapshot(IGrid grid) {
+        Map<Object, Integer> state = new IdentityHashMap<>();
+        for (IGridNode node : grid.getNodes()) {
+            state.put(node, ((GridNode) node).usedChannels());
+            for (IGridConnection connection : node.getConnections()) state.put(connection, connection.getUsedChannels());
+        }
+        return state;
     }
 
     /** 从远端往近端拆，避免中途切断造成大网反复分裂。 */
@@ -155,6 +301,24 @@ final class PathingBenchFieldTest {
         long start = System.nanoTime();
         for (int i = 0; i < PER_ROUND; i++) compute(grid);
         return (System.nanoTime() - start) / 1e6 / PER_ROUND;
+    }
+
+    /** 完整的一次重算 tick：PathingCalculation + 启动事件 + ChannelFinalizer 全网遍历。 */
+    private static double timeRepathTick(IGrid grid) {
+        IPathingGrid pg = grid.getCache(IPathingGrid.class);
+        for (int i = 0; i < WARMUP; i++) repathTick(pg);
+        double best = Double.MAX_VALUE;
+        for (int r = 0; r < ROUNDS; r++) {
+            long start = System.nanoTime();
+            for (int i = 0; i < PER_ROUND; i++) repathTick(pg);
+            best = Math.min(best, (System.nanoTime() - start) / 1e6 / PER_ROUND);
+        }
+        return best;
+    }
+
+    private static void repathTick(IPathingGrid pg) {
+        pg.repath();
+        pg.onUpdateTick();
     }
 
     private int countOnline(int lane, int length) {

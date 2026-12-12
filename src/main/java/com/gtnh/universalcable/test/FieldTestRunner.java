@@ -234,6 +234,13 @@ public final class FieldTestRunner {
                 for (var port : PartFieldTest.Port.values()) {
                     if (counter == port.tuneTick) safeRun("T21_TUNE", () -> ports(world).tune(port));
                 }
+                if (counter % 3 == 2 && counter <= 14) {
+                    int step = counter / 3;
+                    safeRun("T52_INCREMENTAL_PATHING", () -> {
+                        String detail = pathing(world).incrementalStep(step);
+                        if (detail != null) pass("T52_INCREMENTAL_PATHING", detail);
+                    });
+                }
                 safeRun("T4_INJECT", () -> inject(world, powerEntry));
                 safeRun("T9_INJECT", () -> inject(world, wirelessHub));
                 if (++counter >= 20) stage = Stage.VERIFY_POWER;

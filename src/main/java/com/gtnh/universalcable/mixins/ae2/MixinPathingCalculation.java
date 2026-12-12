@@ -98,6 +98,7 @@ public abstract class MixinPathingCalculation {
         }
 
         // 已为整组分配到 1 个上游频道，直接放行下游设备，不再向上游累加任何频道
+        ((IUniversalPathNode) entry).uc$setGroupKey(groupKey);
         channelNodes.add(start);
         uc$groupDeviceCounts.merge(groupKey, 1, Integer::sum);
         cir.setReturnValue(true);

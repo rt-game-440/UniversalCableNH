@@ -23,6 +23,17 @@ public final class UniversalChannelStats {
         return DEVICE_COUNTS.getOrDefault(groupKey, 0);
     }
 
+    public static synchronized boolean has(Object groupKey) {
+        return groupKey != null && DEVICE_COUNTS.containsKey(groupKey);
+    }
+
+    /** 增量寻路挂上/拆下单台设备时调整计数。 */
+    public static synchronized void adjustDeviceCount(Object groupKey, int delta) {
+        if (groupKey != null) {
+            DEVICE_COUNTS.put(groupKey, Math.max(0, DEVICE_COUNTS.getOrDefault(groupKey, 0) + delta));
+        }
+    }
+
     public static synchronized void clear() {
         DEVICE_COUNTS.clear();
     }
