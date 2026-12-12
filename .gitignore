@@ -83,6 +83,7 @@ out/
 *.bat
 *.cmd
 *.ps1
+!scripts/run_fieldtest.ps1
 *.psm1
 *.psd1
 

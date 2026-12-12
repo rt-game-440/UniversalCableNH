@@ -57,12 +57,22 @@ public class UniversalCableRenderer implements ISimpleBlockRenderingHandler {
         float g = ((tier.colorRgb >> 8) & 0xFF) / 255.0F;
         float b = (tier.colorRgb & 0xFF) / 255.0F;
 
+        TileEntity te = world.getTileEntity(x, y, z);
+        if (te instanceof TileEntityUniversalCable host && host.parts() != null) {
+            for (var box : host.bodyBoxes()) {
+                renderer.setRenderBounds(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
+                renderer.renderStandardBlockWithColorMultiplier(block, x, y, z, r, g, b);
+            }
+            appeng.client.render.BusRenderHelper.instances.get().setPass(0);
+            host.parts().renderStatic(world, x, y, z);
+            return true;
+        }
+
         // 中心核心
         renderer.setRenderBounds(min, min, min, max, max, max);
         renderer.renderStandardBlockWithColorMultiplier(block, x, y, z, r, g, b);
 
         // 各已连接臂
-        TileEntity te = world.getTileEntity(x, y, z);
         if (te instanceof TileEntityUniversalCable cable) {
             if (cable.isConnectedTo(ForgeDirection.DOWN)) {
                 renderer.setRenderBounds(min, 0.0F, min, max, min, max);

@@ -79,3 +79,6 @@ waila.gtnhuniversalcable.throughput=吞吐: %s / %s EU/t
 waila.gtnhuniversalcable.ae_status=AE2: 占用 1 频道 (已承载 %d 台设备)
 waila.gtnhuniversalcable.wireless_channel=无线频道: %s [%s]
 waila.gtnhuniversalcable.wireless_nodes=在线节点: %d 个
+uc.part.disconnect=请先用剪线钳断开该面的连接。
+uc.part.occupied=请先拆除该面的 ME 部件。
+uc.part.unsupported=万用线缆暂不支持安装这种 ME 部件。

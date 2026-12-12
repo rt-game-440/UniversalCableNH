@@ -61,7 +61,9 @@ public final class CableNetworkManager {
                 pendingRebuildCables.clear();
                 Set<TileEntityUniversalCable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
                 for (TileEntityUniversalCable seed : batch) {
-                    if (seed.isInvalid() || seed.getWorldObj() == null || visited.contains(seed)) {
+                    if (!seed.isNodeValid()) continue;
+                    seed.startParts();
+                    if (visited.contains(seed)) {
                         continue;
                     }
                     seed.getGridNode(ForgeDirection.UNKNOWN);

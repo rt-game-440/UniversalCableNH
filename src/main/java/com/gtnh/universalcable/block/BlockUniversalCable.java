@@ -100,6 +100,7 @@ public class BlockUniversalCable extends BlockContainer {
         TileEntity te = world.getTileEntity(x, y, z);
         if (te instanceof TileEntityUniversalCable cable) {
             ForgeDirection connectDir = placedOnSide.getOpposite();
+            if (!cable.canOpen(connectDir)) return;
             cable.setConnected(connectDir, true);
             TileEntity neighbor = world
                 .getTileEntity(x + connectDir.offsetX, y + connectDir.offsetY, z + connectDir.offsetZ);
@@ -116,6 +117,7 @@ public class BlockUniversalCable extends BlockContainer {
         if (!world.isRemote) {
             TileEntity te = world.getTileEntity(x, y, z);
             if (te instanceof TileEntityUniversalCable cable) {
+                if (placer instanceof EntityPlayer player) cable.setPlacer(player);
                 CableNetworkManager.INSTANCE.scheduleTopologyRebuild(cable);
             }
         }
@@ -125,10 +127,10 @@ public class BlockUniversalCable extends BlockContainer {
     public boolean onBlockActivated(World world, int x, int y, int z, EntityPlayer player, int side, float hitX,
         float hitY, float hitZ) {
         ItemStack held = player.getCurrentEquippedItem();
-        if (held == null) return false;
+        TileEntity tile = world.getTileEntity(x, y, z);
 
         // 兼容 GT 所有材质的剪线钳（Wire Cutter）
-        if (GTUtility.isStackInList(held, GregTechAPI.sWireCutterList)) {
+        if (held != null && GTUtility.isStackInList(held, GregTechAPI.sWireCutterList)) {
             if (!world.isRemote) {
                 TileEntity te = world.getTileEntity(x, y, z);
                 if (te instanceof TileEntityUniversalCable cable) {
@@ -137,6 +139,10 @@ public class BlockUniversalCable extends BlockContainer {
                     if (player.isSneaking()) {
                         targetSide = targetSide.getOpposite();
                     }
+                    if (!cable.isConnectedTo(targetSide) && !cable.canOpen(targetSide)) {
+                        player.addChatMessage(new net.minecraft.util.ChatComponentTranslation("uc.part.occupied"));
+                        return true;
+                    }
                     cable.toggleConnection(targetSide);
                     GTModHandler.damageOrDechargeItem(held, 1, 1000, player);
                     world.playSoundEffect(x + 0.5, y + 0.5, z + 0.5, "mob.sheep.shear", 0.6F, 1.2F);
@@ -144,7 +150,42 @@ public class BlockUniversalCable extends BlockContainer {
             }
             return true;
         }
-        return false;
+        return tile instanceof TileEntityUniversalCable cable && cable.parts() != null
+            && cable.parts().activate(player, net.minecraft.util.Vec3.createVectorHelper(hitX, hitY, hitZ));
+    }
+
+    @Override
+    public void breakBlock(World world, int x, int y, int z, Block old, int meta) {
+        if (world.getTileEntity(x, y, z) instanceof TileEntityUniversalCable cable) cable.dropParts();
+        super.breakBlock(world, x, y, z, old, meta);
+    }
+
+    @Override
+    public boolean canProvidePower() {
+        return true;
+    }
+
+    @Override
+    public int isProvidingWeakPower(IBlockAccess world, int x, int y, int z, int side) {
+        if (world.getTileEntity(x, y, z) instanceof TileEntityUniversalCable cable && cable.parts() != null)
+            return cable.parts().isProvidingWeakPower(ForgeDirection.getOrientation(side).getOpposite());
+        return 0;
+    }
+
+    @Override
+    public int isProvidingStrongPower(IBlockAccess world, int x, int y, int z, int side) {
+        if (world.getTileEntity(x, y, z) instanceof TileEntityUniversalCable cable && cable.parts() != null)
+            return cable.parts().isProvidingStrongPower(ForgeDirection.getOrientation(side).getOpposite());
+        return 0;
+    }
+
+    @Override
+    public boolean canConnectRedstone(IBlockAccess world, int x, int y, int z, int side) {
+        if (!(world.getTileEntity(x, y, z) instanceof TileEntityUniversalCable cable) || cable.parts() == null)
+            return false;
+        return cable.parts().canConnectRedstone(side < 0 || side > 3
+            ? java.util.EnumSet.of(ForgeDirection.UP, ForgeDirection.DOWN)
+            : java.util.EnumSet.of(ForgeDirection.getOrientation(net.minecraft.util.Direction.directionToFacing[side]).getOpposite()));
     }
 
     @Override
@@ -184,7 +225,50 @@ public class BlockUniversalCable extends BlockContainer {
     @SuppressWarnings("unchecked")
     public void addCollisionBoxesToList(World world, int x, int y, int z, AxisAlignedBB mask, List list,
         Entity collidingEntity) {
-        setBlockBoundsBasedOnState(world, x, y, z);
-        super.addCollisionBoxesToList(world, x, y, z, mask, list, collidingEntity);
+        if (world.getTileEntity(x, y, z) instanceof TileEntityUniversalCable cable && cable.parts() != null) {
+            for (AxisAlignedBB box : boxes(cable, collidingEntity, false)) {
+                AxisAlignedBB bounds = box.getOffsetBoundingBox(x, y, z);
+                if (bounds.intersectsWith(mask)) list.add(bounds);
+            }
+        } else {
+            setBlockBoundsBasedOnState(world, x, y, z);
+            super.addCollisionBoxesToList(world, x, y, z, mask, list, collidingEntity);
+        }
+    }
+
+    @Override
+    @SideOnly(Side.CLIENT)
+    public AxisAlignedBB getSelectedBoundingBoxFromPool(World world, int x, int y, int z) {
+        var hit = net.minecraft.client.Minecraft.getMinecraft().objectMouseOver;
+        if (hit != null && hit.blockX == x && hit.blockY == y && hit.blockZ == z && hit.hitVec != null
+            && world.getTileEntity(x, y, z) instanceof TileEntityUniversalCable cable && cable.parts() != null) {
+            for (var box : boxes(cable, null, true)) {
+                var bounds = box.getOffsetBoundingBox(x, y, z);
+                if (bounds.expand(.002, .002, .002).isVecInside(hit.hitVec)) return bounds;
+            }
+        }
+        return super.getSelectedBoundingBoxFromPool(world, x, y, z);
+    }
+
+    private List<AxisAlignedBB> boxes(TileEntityUniversalCable cable, Entity entity, boolean visual) {
+        var result = cable.bodyBoxes();
+        cable.parts().getSelectedBoundingBoxesFromPool(false, false, entity, visual).forEach(result::add);
+        return result;
+    }
+
+    @Override
+    public net.minecraft.util.MovingObjectPosition collisionRayTrace(World world, int x, int y, int z,
+        net.minecraft.util.Vec3 start, net.minecraft.util.Vec3 end) {
+        var nearest = super.collisionRayTrace(world, x, y, z, start, end);
+        if (world.getTileEntity(x, y, z) instanceof TileEntityUniversalCable cable && cable.parts() != null) {
+            nearest = null;
+            for (AxisAlignedBB box : boxes(cable, null, true)) {
+                var hit = box.getOffsetBoundingBox(x, y, z).calculateIntercept(start, end);
+                if (hit != null && (nearest == null || hit.hitVec.squareDistanceTo(start) < nearest.hitVec.squareDistanceTo(start))) {
+                    nearest = new net.minecraft.util.MovingObjectPosition(x, y, z, hit.sideHit, hit.hitVec);
+                }
+            }
+        }
+        return nearest;
     }
 }

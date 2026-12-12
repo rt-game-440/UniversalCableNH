@@ -44,7 +44,7 @@ import gregtech.api.interfaces.tileentity.IEnergyConnected;
  *   <li>严格遵守 GT 剪线钳手动连接掩码（默认不自动乱连）</li>
  * </ul>
  */
-public class TileEntityUniversalCable extends TileEntity
+public class TileEntityUniversalCable extends CablePartHost
     implements IEnergyConnected, IGridHost, IGridBlock, ICableNode, IUniversalChannelNode {
 
     private static final String TAG_CONNECTIONS = "uc_conn";
@@ -62,6 +62,8 @@ public class TileEntityUniversalCable extends TileEntity
 
     private UniversalEnergyNetwork energyNetwork;
     private IGridNode aeGridNode;
+    private NBTTagCompound pendingGridData;
+    private static final String TAG_GRID = "uc_grid";
     private boolean burnedOut = false;
 
     @Override
@@ -91,6 +93,32 @@ public class TileEntityUniversalCable extends TileEntity
         return !burnedOut && !isInvalid() && worldObj != null;
     }
 
+    /** 带部件的线缆使用相同的模型与碰撞几何。细线补接头，粗线在部件底座处收窄。 */
+    public List<net.minecraft.util.AxisAlignedBB> bodyBoxes() {
+        var boxes = new java.util.ArrayList<net.minecraft.util.AxisAlignedBB>(7);
+        double radius = getSize().thickness / 2;
+        double core = Math.min(radius, 3.0 / 16);
+        boxes.add(net.minecraft.util.AxisAlignedBB.getBoundingBox(
+            .5 - core, .5 - core, .5 - core, .5 + core, .5 + core, .5 + core));
+        for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+            var part = getPart(side);
+            if (part == null && !isConnectedTo(side)) continue;
+            double end = part == null ? .5 : .5 - Math.min(5, part.cableConnectionRenderTo()) / 16.0;
+            if (end <= core) continue;
+            double width = part == null ? radius : Math.min(core, .125);
+            double middle = (end + core) / 2;
+            double length = (end - core) / 2;
+            double x = .5 + side.offsetX * middle;
+            double y = .5 + side.offsetY * middle;
+            double z = .5 + side.offsetZ * middle;
+            double dx = side.offsetX == 0 ? width : length;
+            double dy = side.offsetY == 0 ? width : length;
+            double dz = side.offsetZ == 0 ? width : length;
+            boxes.add(net.minecraft.util.AxisAlignedBB.getBoundingBox(x - dx, y - dy, z - dz, x + dx, y + dy, z + dz));
+        }
+        return boxes;
+    }
+
     public byte getConnectionMask() {
         return connectionMask;
     }
@@ -102,6 +130,7 @@ public class TileEntityUniversalCable extends TileEntity
 
     public void setConnected(ForgeDirection side, boolean connected) {
         if (side == null || side == ForgeDirection.UNKNOWN) return;
+        if (connected && !canOpen(side)) return;
         byte oldMask = connectionMask;
         if (connected) {
             connectionMask |= (byte) (1 << side.ordinal());
@@ -124,6 +153,7 @@ public class TileEntityUniversalCable extends TileEntity
 
     public boolean toggleConnection(ForgeDirection side) {
         boolean next = !isConnectedTo(side);
+        if (next && !canOpen(side)) return false;
         setConnected(side, next);
         if (worldObj != null && !worldObj.isRemote) {
             TileEntity neighbor = worldObj
@@ -188,6 +218,10 @@ public class TileEntityUniversalCable extends TileEntity
     @Override
     public void onChunkUnload() {
         super.onChunkUnload();
+        if (aeGridNode != null) {
+            pendingGridData = new NBTTagCompound();
+            aeGridNode.saveToNBT(TAG_GRID, pendingGridData);
+        }
         destroyAEGridNode();
         notifyNeighborsToRebuild();
     }
@@ -213,6 +247,7 @@ public class TileEntityUniversalCable extends TileEntity
         if (energyNetwork != null) {
             energyNetwork.markEndpointsDirty();
         }
+        if (isInWorld()) parts().onNeighborChanged();
         refreshGridNodeState();
     }
 
@@ -311,9 +346,18 @@ public class TileEntityUniversalCable extends TileEntity
 
     // ==================== AE2 IGridHost & IGridBlock ====================
 
+    public void setPlacer(net.minecraft.entity.player.EntityPlayer player) {
+        ensureAEGridNode();
+        if (aeGridNode != null) aeGridNode.setPlayerID(AEApi.instance().registries().players().getID(player));
+    }
+
     private void ensureAEGridNode() {
         if (aeGridNode == null && worldObj != null && !worldObj.isRemote && !burnedOut) {
             aeGridNode = AEApi.instance().createGridNode(this);
+            if (pendingGridData != null && pendingGridData.hasKey(TAG_GRID)) {
+                aeGridNode.loadFromNBT(TAG_GRID, pendingGridData);
+            }
+            pendingGridData = null;
             aeGridNode.updateState();
         }
     }
@@ -339,6 +383,7 @@ public class TileEntityUniversalCable extends TileEntity
     }
 
     private void destroyAEGridNode() {
+        stopParts();
         if (aeGridNode != null) {
             aeGridNode.destroy();
             aeGridNode = null;
@@ -348,6 +393,7 @@ public class TileEntityUniversalCable extends TileEntity
     @Override
     public IGridNode getGridNode(ForgeDirection dir) {
         if (worldObj != null && !worldObj.isRemote && !burnedOut) {
+            if (getPart(dir) != null) return getPart(dir).getExternalFacingNode();
             if (dir == ForgeDirection.UNKNOWN || isConnectedTo(dir)) {
                 ensureAEGridNode();
                 return aeGridNode;
@@ -431,6 +477,10 @@ public class TileEntityUniversalCable extends TileEntity
     @Override
     public void readFromNBT(NBTTagCompound tag) {
         super.readFromNBT(tag);
+        if (tag.hasKey(TAG_GRID)) {
+            pendingGridData = new NBTTagCompound();
+            pendingGridData.setTag(TAG_GRID, tag.getCompoundTag(TAG_GRID));
+        }
         connectionMask = tag.getByte(TAG_CONNECTIONS);
         colorization = tag.hasKey(TAG_COLOR) ? tag.getByte(TAG_COLOR) : -1;
     }
@@ -438,6 +488,9 @@ public class TileEntityUniversalCable extends TileEntity
     @Override
     public void writeToNBT(NBTTagCompound tag) {
         super.writeToNBT(tag);
+        if (aeGridNode != null) aeGridNode.saveToNBT(TAG_GRID, tag);
+        else if (pendingGridData != null && pendingGridData.hasKey(TAG_GRID))
+            tag.setTag(TAG_GRID, pendingGridData.getCompoundTag(TAG_GRID));
         tag.setByte(TAG_CONNECTIONS, connectionMask);
         tag.setByte(TAG_COLOR, colorization);
     }
@@ -447,12 +500,14 @@ public class TileEntityUniversalCable extends TileEntity
         NBTTagCompound tag = new NBTTagCompound();
         tag.setByte(TAG_CONNECTIONS, connectionMask);
         tag.setByte(TAG_COLOR, colorization);
+        writeParts(tag);
         return new S35PacketUpdateTileEntity(xCoord, yCoord, zCoord, 1, tag);
     }
 
     @Override
     public void onDataPacket(NetworkManager net, S35PacketUpdateTileEntity pkt) {
         NBTTagCompound tag = pkt.func_148857_g();
+        readParts(tag);
         connectionMask = tag.getByte(TAG_CONNECTIONS);
         colorization = tag.hasKey(TAG_COLOR) ? tag.getByte(TAG_COLOR) : -1;
         if (worldObj != null) {

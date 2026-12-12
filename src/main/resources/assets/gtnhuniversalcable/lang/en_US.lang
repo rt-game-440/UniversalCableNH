@@ -75,3 +75,6 @@ waila.gtnhuniversalcable.throughput=Throughput: %s / %s EU/t
 waila.gtnhuniversalcable.ae_status=AE2: 1 channel used (%d devices hosted)
 waila.gtnhuniversalcable.wireless_channel=Wireless Channel: %s [%s]
 waila.gtnhuniversalcable.wireless_nodes=Online Nodes: %d
+uc.part.disconnect=Disconnect this face with a wire cutter first.
+uc.part.occupied=Remove the ME part on this face first.
+uc.part.unsupported=This ME part cannot be mounted on a universal cable.

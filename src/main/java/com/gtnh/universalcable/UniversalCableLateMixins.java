@@ -20,6 +20,7 @@ public class UniversalCableLateMixins implements ILateMixinLoader {
     public List<String> getMixins(Set<String> loadedMods) {
         if (loadedMods.contains("appliedenergistics2")) {
             return Arrays.asList(
+                "ae2.MixinPartPlacement",
                 "ae2.MixinPathingCalculation",
                 "ae2.MixinGridNode",
                 "ae2.MixinGridConnection");

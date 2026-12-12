@@ -65,9 +65,17 @@ public final class FieldTestRunner {
         WAIT_WIRELESS,
         VERIFY_WIRELESS_AND_HUB_RECOVERY,
         WAIT_HUB_RECOVERY,
+        PARTS,
+        REOPEN,
         FINALIZE
     }
 
+    private PartFieldTest parts;
+    private int partStep;
+    private int reconnectTick;
+    private double medianMs;
+    public volatile boolean requestRejoin;
+    public volatile boolean rejoined;
     private Stage stage = Stage.IDLE;
     private int waitTicks = 0;
     private ICommandSender notifyTarget;
@@ -230,7 +238,22 @@ public final class FieldTestRunner {
             }
             case WAIT_HUB_RECOVERY -> {
                 safeRun("T10_WIRELESS_HUB_RECOVERY", () -> verifyT10HubRecovery(world));
-                stage = Stage.FINALIZE;
+                parts = new PartFieldTest(world, ox - 12, oy + 15, oz);
+                partStep = 0;
+                stage = Stage.PARTS;
+            }
+            case PARTS -> {
+                int step = partStep++;
+                int failures = failedCount;
+                safeRun("T11_PARTS_" + step, () -> runParts(step));
+                if (failedCount != failures || partStep > 19) stage = Stage.FINALIZE;
+            }
+            case REOPEN -> {
+                if (rejoined) {
+                    parts = new PartFieldTest(world, ox - 12, oy + 15, oz);
+                    stage = Stage.PARTS;
+                    waitTicks = 100;
+                }
             }
             case FINALIZE -> {
                 finalizeReport();
@@ -238,6 +261,134 @@ public final class FieldTestRunner {
                 finished = true;
             }
             default -> stage = Stage.IDLE;
+        }
+    }
+
+    private void runParts(int step) {
+        waitTicks = 12;
+        switch (step) {
+            case 0 -> {
+                parts.setup();
+                parts.wireless(wirelessNodeCPos, true);
+                waitTicks = 100;
+            }
+            case 1 -> {
+                parts.channels(true);
+                pass("T11_CHANNELS", "40 terminals + 3 parts, relay=2 entry=1 hosted=43");
+                parts.angle(false);
+                parts.conflicts();
+                parts.transfer(63);
+                waitTicks = 45;
+            }
+            case 2 -> {
+                parts.verify(63);
+                parts.angle(true);
+                parts.transfer(1);
+                waitTicks = 45;
+            }
+            case 3 -> {
+                parts.verify(64);
+                parts.transfer(-1);
+            }
+            case 4 -> {
+                parts.verify(63);
+                pass("T12_STORAGE", "63/64/63, lamp off/on/off, GT powered");
+                parts.reload();
+                waitTicks = 60;
+            }
+            case 5 -> {
+                parts.verify(63);
+                parts.disconnect(true);
+                waitTicks = 60;
+            }
+            case 6 -> {
+                parts.channels(false);
+                parts.disconnect(false);
+                waitTicks = 60;
+            }
+            case 7 -> {
+                parts.finish();
+                parts.wireless(wirelessNodeCPos, false);
+                pass("T15_WIRELESS", "40 wireless terminals active");
+                parts.setupBuses();
+                parts.setupSecurity();
+                waitTicks = 120;
+                pass("T13_RELOAD", "NBT, reconnect, wrench");
+                if (AUTO_TEST_ENABLED) {
+                    if (PartFieldTest.opened) pass("T14_GUI", "crafting terminal opened");
+                    else fail("T14_GUI", "terminal GUI missing");
+                }
+            }
+            case 8 -> {
+                safeRun("T16_CRAFT", () -> {
+                    parts.crafting();
+                    pass("T16_CRAFT", "log -> planks, input consumed");
+                });
+                safeRun("T17_DROPS", () -> {
+                    parts.drops();
+                    pass("T17_DROPS", "break, overvoltage, overcurrent");
+                });
+                safeRun("T18_ENCODE", () -> {
+                    parts.encode();
+                    pass("T18_ENCODE", "pattern written");
+                });
+                parts.security(true);
+                parts.checkBuses();
+                pass("T19_BUSES", "gold filtered and transferred, apple retained");
+                parts.fillChannels();
+                waitTicks = 65;
+            }
+            case 9 -> {
+                parts.releaseChannel();
+                waitTicks = 65;
+            }
+            case 10 -> {
+                parts.verifyRestored();
+                pass("T20_CAPACITY", "8/8 offline, 7/8 restored");
+                if (autoShutdownAfterRun) {
+                    PartFieldTest.clientRestored = false;
+                    parts = null;
+                    rejoined = false;
+                    stage = Stage.REOPEN;
+                    requestRejoin = true;
+                } else stage = Stage.FINALIZE;
+            }
+            case 11 -> {
+                parts.verifyRestored();
+                parts.security(false);
+                if (!PartFieldTest.clientRestored) throw new AssertionError("client side parts missing on rejoin");
+                PartFieldTest.camera = null;
+                pass("T24_SECURITY", "owner mount and reload, guest install/wrench denied");
+                pass("T21_REJOIN", "save reopened, inventory, pattern, filter, upgrade and threshold restored");
+            }
+            case 12, 16 -> {
+                parts.benchmarkSetup(step == 16);
+                waitTicks = 160;
+            }
+            case 13, 17 -> {
+                if (parts.benchmarkOnline() != 40) throw new AssertionError("benchmark not online");
+                long[] tickTimes = MinecraftServer.getServer().tickTimeArray.clone();
+                java.util.Arrays.sort(tickTimes);
+                medianMs = tickTimes[50] / 1_000_000.0;
+                parts.benchmarkPower(false);
+                waitTicks = 55;
+            }
+            case 14, 18 -> {
+                if (parts.benchmarkOnline() != 0) throw new AssertionError("benchmark not offline");
+                reconnectTick = MinecraftServer.getServer().getTickCounter();
+                parts.benchmarkPower(true);
+                waitTicks = 0;
+            }
+            case 15, 19 -> {
+                int elapsed = MinecraftServer.getServer().getTickCounter() - reconnectTick;
+                if (parts.benchmarkOnline() == 40) {
+                    pass(step == 15 ? "T22_UNIVERSAL" : "T23_NATIVE",
+                        String.format("40 online, whole server median %.3f ms/tick, reconnect %d ticks", medianMs, elapsed));
+                } else if (elapsed < 120) {
+                    partStep--;
+                    waitTicks = 0;
+                } else throw new AssertionError("reconnect timeout");
+            }
         }
     }
 
@@ -798,7 +949,7 @@ public final class FieldTestRunner {
 
     // ==================== 真实玩家等价方块放置工具 ====================
 
-    private static void placeGTOrAEBlock(WorldServer world, FakePlayer fp, ItemStack stack, int x, int y, int z,
+    static void placeGTOrAEBlock(WorldServer world, FakePlayer fp, ItemStack stack, int x, int y, int z,
         ForgeDirection gtFrontFacing) {
         if (stack == null || stack.getItem() == null) return;
         ensureChunkLoaded(world, x, z);
