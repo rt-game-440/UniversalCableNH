@@ -1,23 +1,35 @@
 package com.gtnh.universalcable.cable;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.StatCollector;
+import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.fluids.Fluid;
+import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fluids.FluidTankInfo;
+import net.minecraftforge.fluids.IFluidHandler;
 
-import com.gtnh.universalcable.ae2.IUniversalChannelNode;
 import com.gtnh.universalcable.UniversalConfig;
+import com.gtnh.universalcable.ae2.CableParts;
+import com.gtnh.universalcable.ae2.IUniversalChannelNode;
 import com.gtnh.universalcable.ae2.UniversalChannelStats;
+import com.gtnh.universalcable.client.PartRenderer;
 import com.gtnh.universalcable.network.CableNetworkManager;
 import com.gtnh.universalcable.network.CableSize;
 import com.gtnh.universalcable.network.CableTier;
@@ -27,6 +39,8 @@ import com.gtnh.universalcable.network.UniversalEnergyNetwork;
 import com.gtnh.universalcable.network.WorldEndpointAdapters;
 
 import appeng.api.AEApi;
+import appeng.api.config.SecurityPermissions;
+import appeng.api.implementations.parts.IPartCable;
 import appeng.api.networking.GridFlags;
 import appeng.api.networking.GridNotification;
 import appeng.api.networking.IGrid;
@@ -34,10 +48,20 @@ import appeng.api.networking.IGridBlock;
 import appeng.api.networking.IGridConnection;
 import appeng.api.networking.IGridHost;
 import appeng.api.networking.IGridNode;
+import appeng.api.networking.security.ISecurityGrid;
+import appeng.api.parts.BusSupport;
+import appeng.api.parts.IPart;
+import appeng.api.parts.IPartItem;
 import appeng.api.util.AECableType;
 import appeng.api.util.AEColor;
 import appeng.api.util.DimensionalCoord;
+import appeng.client.render.BusRenderHelper;
+import appeng.parts.p2p.IPartGT5Power;
+import appeng.util.Platform;
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.enums.Dyes;
+import gregtech.api.enums.GTValues;
 import gregtech.api.enums.MaterialIconRegistry;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.Textures;
@@ -45,8 +69,11 @@ import gregtech.api.interfaces.IIconContainer;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.metatileentity.BaseMetaPipeEntity;
 import gregtech.api.metatileentity.implementations.MTECable;
+import gregtech.api.render.ISBRWorldContext;
 import gregtech.api.render.TextureFactory;
+import io.netty.buffer.ByteBuf;
 import mcp.mobius.waila.api.IWailaConfigHandler;
 import mcp.mobius.waila.api.IWailaDataAccessor;
 
@@ -69,6 +96,8 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
     public final CableSize size;
     private final short[] tierRGBa;
 
+    private static final String TAG_PARTS = "uc_parts";
+    private CableParts parts;
     private IGridNode gridNode;
     private NBTTagCompound pendingGridData;
     private int ownerId = -1;
@@ -171,6 +200,245 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
         return Textures.BlockIcons.INSULATION_HUGE;
     }
 
+    public CableParts parts() { return parts; }
+
+    public CableParts ensureParts() {
+        if (parts == null) parts = new CableParts(this);
+        return parts;
+    }
+
+    public void clearParts() {
+        if (parts != null) parts.removeFromWorld();
+        parts = null;
+    }
+
+    public boolean hasPart(ForgeDirection side) {
+        return parts != null && side != null && parts.getPart(side) != null;
+    }
+
+    public boolean blockedForConnection(ForgeDirection side) {
+        return hasPart(side) || getBaseMetaTileEntity().hasCoverAtSide(side);
+    }
+
+    // GT 的客户端连接包只更新 BaseMetaPipeEntity，不更新 MTE 的同名字段。
+    @Override
+    public boolean isConnectedAtSide(ForgeDirection side) {
+        if (getBaseMetaTileEntity() instanceof BaseMetaPipeEntity base && base.isClientSide())
+            return (base.mConnections & side.flag) != 0;
+        return super.isConnectedAtSide(side);
+    }
+
+    public boolean freeFace(ForgeDirection side) {
+        return side != null && side != ForgeDirection.UNKNOWN && !blockedForConnection(side) && !isConnectedAtSide(side);
+    }
+
+    @Override
+    public boolean onWireCutterRightClick(ForgeDirection side, ForgeDirection target, EntityPlayer player,
+        float x, float y, float z, ItemStack tool) {
+        if (blockedForConnection(target) && !isConnectedAtSide(target)) return false;
+        return super.onWireCutterRightClick(side, target, player, x, y, z, tool);
+    }
+
+    @Override
+    public boolean allowCoverOnSide(ForgeDirection side, ItemStack cover) {
+        return !hasPart(side) && !isConnectedAtSide(side) && super.allowCoverOnSide(side, cover);
+    }
+
+    public boolean canMount(ItemStack stack, ForgeDirection side) {
+        if (!freeFace(side) || stack == null || !(stack.getItem() instanceof IPartItem item)) return false;
+        IPart part = item.createPartFromItemStack(stack.copy());
+        return part != null && !(part instanceof IPartCable) && part.canBePlacedOn(BusSupport.CABLE);
+    }
+
+    public boolean canEdit(EntityPlayer player) {
+        if (player == null || !Platform.hasPermissions(getLocation(), player)) return false;
+        IGridNode node = getGridNode(ForgeDirection.UNKNOWN);
+        if (node == null || node.getGrid() == null) return false;
+        ISecurityGrid security = node.getGrid().getCache(ISecurityGrid.class);
+        if (!security.hasPermission(player, SecurityPermissions.BUILD)) return false;
+        return security.isAvailable() || ownerId == AEApi.instance().registries().players().getID(player);
+    }
+
+    @Override
+    public void onLeftclick(IGregTechTileEntity base, EntityPlayer player) {
+        // GT 潜行左键换线直接替换 MTE，不触发 breakBlock。先拆部件再换线，避免吞掉库存。
+        if (parts == null || parts.isEmpty()) super.onLeftclick(base, player);
+    }
+
+    @Override
+    public void onBlockDestroyed() {
+        if (parts != null && isServer()) {
+            var drops = parts.getDrops(new ArrayList<>());
+            IGregTechTileEntity base = getBaseMetaTileEntity();
+            clearParts();
+            Platform.spawnDrops(base.getWorld(), base.getXCoord(), base.getYCoord(), base.getZCoord(), drops);
+        }
+        super.onBlockDestroyed();
+    }
+
+    @Override
+    public void writeToStream(ByteBuf buffer) {
+        super.writeToStream(buffer);
+        boolean present = parts != null && !parts.isEmpty();
+        buffer.writeBoolean(present);
+        try {
+            if (present) parts.writeToStream(buffer);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void readFromStream(ByteBuf buffer) {
+        super.readFromStream(buffer);
+        try {
+            if (buffer.readBoolean()) {
+                ensureParts().readFromStream(buffer);
+                parts.updateLight();
+                PartRenderer.track(parts);
+            } else if (parts != null) {
+                clearParts();
+                var base = getBaseMetaTileEntity();
+                base.getWorld().func_147451_t(base.getXCoord(), base.getYCoord(), base.getZCoord());
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    @SideOnly(Side.CLIENT)
+    public boolean renderInWorld(ISBRWorldContext ctx) {
+        boolean rendered = super.renderInWorld(ctx);
+        if (parts != null) {
+            PartRenderer.renderStubs(this, parts, ctx);
+            BusRenderHelper.instances.get().setPass(0);
+            var base = getBaseMetaTileEntity();
+            parts.renderStatic(ctx.getBlockAccess(), base.getXCoord(), base.getYCoord(), base.getZCoord());
+        }
+        return rendered;
+    }
+
+    @Override
+    @SideOnly(Side.CLIENT)
+    public void onRandomDisplayTick(IGregTechTileEntity base) {
+        super.onRandomDisplayTick(base);
+        if (parts != null) {
+            parts.randomDisplayTick(base.getWorld(), base.getXCoord(), base.getYCoord(), base.getZCoord(), base.getWorld().rand);
+        }
+    }
+
+    @Override
+    public void addCollisionBoxesToList(World world, int x, int y, int z, AxisAlignedBB mask,
+        List<AxisAlignedBB> result, Entity collider) {
+        super.addCollisionBoxesToList(world, x, y, z, mask, result, collider);
+        if (parts == null) return;
+        for (var box : parts.getSelectedBoundingBoxesFromPool(false, false, collider, false)) {
+            if (mask.intersectsWith(box.offset(x, y, z))) result.add(box);
+        }
+    }
+
+    @Override
+    public boolean onRightclick(IGregTechTileEntity base, EntityPlayer player, ForgeDirection side,
+        float x, float y, float z) {
+        if (parts != null && parts.activate(player, Vec3.createVectorHelper(x, y, z))) return true;
+        return super.onRightclick(base, player, side, x, y, z);
+    }
+
+    @Override
+    public void onEntityCollidedWithBlock(World world, int x, int y, int z, Entity entity) {
+        super.onEntityCollidedWithBlock(world, x, y, z, entity);
+        if (parts != null) parts.onEntityCollision(entity);
+    }
+
+    // ==================== 侧面接口与 P2P：只转发相应面的原生能力 ====================
+
+    @Override
+    public <T> T getCapability(Class<T> capability, ForgeDirection side) {
+        if (hasPart(side)) {
+            T value = parts.getPart(side).getCapability(capability, side);
+            if (value != null) return value;
+        }
+        return super.getCapability(capability, side);
+    }
+
+    @Override
+    public int getSizeInventory() { return parts == null ? 0 : parts.inventory.getSizeInventory(); }
+
+    @Override
+    public ItemStack getStackInSlot(int slot) { return parts == null ? null : parts.inventory.getStackInSlot(slot); }
+
+    @Override
+    public ItemStack decrStackSize(int slot, int amount) {
+        return parts == null ? null : parts.inventory.decrStackSize(slot, amount);
+    }
+
+    @Override
+    public void setInventorySlotContents(int slot, ItemStack stack) {
+        if (parts != null) parts.inventory.setInventorySlotContents(slot, stack);
+    }
+
+    @Override
+    public int[] getAccessibleSlotsFromSide(int side) {
+        return parts == null ? GTValues.emptyIntArray : parts.inventory.getAccessibleSlotsFromSide(side);
+    }
+
+    @Override
+    public boolean canInsertItem(int slot, ItemStack stack, int side) {
+        return parts != null && parts.inventory.canInsertItem(slot, stack, side);
+    }
+
+    @Override
+    public boolean canExtractItem(int slot, ItemStack stack, int side) {
+        return parts != null && parts.inventory.canExtractItem(slot, stack, side);
+    }
+
+    public IFluidHandler fluidPort(ForgeDirection side) {
+        return parts != null && parts.getPart(side) instanceof IFluidHandler port ? port : null;
+    }
+
+    @Override
+    public boolean isLiquidInput(ForgeDirection side) { return fluidPort(side) != null; }
+
+    @Override
+    public boolean isLiquidOutput(ForgeDirection side) { return fluidPort(side) != null; }
+
+    @Override
+    public boolean canFill(ForgeDirection side, Fluid fluid) {
+        IFluidHandler port = fluidPort(side);
+        return port != null && port.canFill(side, fluid);
+    }
+
+    @Override
+    public boolean canDrain(ForgeDirection side, Fluid fluid) {
+        IFluidHandler port = fluidPort(side);
+        return port != null && port.canDrain(side, fluid);
+    }
+
+    @Override
+    public int fill(ForgeDirection side, FluidStack fluid, boolean commit) {
+        IFluidHandler port = fluidPort(side);
+        return port == null ? 0 : port.fill(side, fluid, commit);
+    }
+
+    @Override
+    public FluidStack drain(ForgeDirection side, FluidStack fluid, boolean commit) {
+        IFluidHandler port = fluidPort(side);
+        return port == null ? null : port.drain(side, fluid, commit);
+    }
+
+    @Override
+    public FluidStack drain(ForgeDirection side, int amount, boolean commit) {
+        IFluidHandler port = fluidPort(side);
+        return port == null ? null : port.drain(side, amount, commit);
+    }
+
+    @Override
+    public FluidTankInfo[] getTankInfo(ForgeDirection side) {
+        IFluidHandler port = fluidPort(side);
+        return port == null ? GTValues.emptyFluidTankInfo : port.getTankInfo(side);
+    }
+
     // ==================== GT 连接：在原生规则上追加 AE2 设备 ====================
 
     @Override
@@ -224,7 +492,10 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
     @Override
     public void onFirstTick(IGregTechTileEntity base) {
         super.onFirstTick(base);
-        if (base.isServerSide()) ensureGridNode();
+        if (base.isServerSide()) {
+            ensureGridNode();
+            if (parts != null) parts.addToWorld();
+        }
     }
 
     @Override
@@ -238,6 +509,7 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
 
     @Override
     public void onRemoval() {
+        if (parts != null) parts.removeFromWorld();
         dropEnergyNetwork(false);
         destroyGridNode();
         super.onRemoval();
@@ -245,6 +517,7 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
 
     @Override
     public void onUnload() {
+        if (parts != null) parts.removeFromWorld();
         dropEnergyNetwork(false);
         if (gridNode != null) {
             pendingGridData = new NBTTagCompound();
@@ -275,6 +548,7 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
     public void setCheckConnections() {
         // GT 在相邻方块变化时调用
         super.setCheckConnections();
+        if (parts != null && parts.isInWorld()) parts.onNeighborChanged();
         if (energyNetwork != null) energyNetwork.markEndpointsDirty();
         wake();
     }
@@ -298,6 +572,8 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
 
     @Override
     public long injectEnergyUnits(ForgeDirection side, long voltage, long amperage) {
+        if (parts != null && parts.getPart(side) instanceof IPartGT5Power port)
+            return port.injectEnergyUnits(voltage, amperage);
         return receiveEnergy(side, voltage, amperage);
     }
 
@@ -324,6 +600,7 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
 
     /** 供 Mixin 回答 GT 的 inputEnergyFrom：已连接面受电。 */
     public boolean acceptsEnergyFrom(ForgeDirection side) {
+        if (parts != null && parts.getPart(side) instanceof IPartGT5Power port) return port.inputEnergy();
         return !burnedOut && (side == ForgeDirection.UNKNOWN || isConnectedAtSide(side));
     }
 
@@ -389,12 +666,35 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
         if (burnedOut || base == null || !isServer()) return;
         burnedOut = true;
         energyNetwork = null;
-        if (UniversalConfig.enableBurnoutFireEffect) {
+        if (UniversalConfig.enableBurnoutFireEffect && evacuateParts(base)) {
             base.setToFire();
         } else {
             base.getWorld()
                 .setBlockToAir(base.getXCoord(), base.getYCoord(), base.getZCoord());
         }
+    }
+
+    /** 火方块会立即销毁原地的物品实体。优先在相邻空格静止掉落；完全封闭时保留掉落而不点火。 */
+    private boolean evacuateParts(IGregTechTileEntity base) {
+        if (parts == null || parts.isEmpty()) return true;
+        World world = base.getWorld();
+        for (ForgeDirection dir : ForgeDirection.VALID_DIRECTIONS) {
+            if (dir == ForgeDirection.UP) continue; // 正上方会落回火里
+            int x = base.getXCoord() + dir.offsetX;
+            int y = base.getYCoord() + dir.offsetY;
+            int z = base.getZCoord() + dir.offsetZ;
+            if (!world.blockExists(x, y, z) || !world.isAirBlock(x, y, z)) continue;
+            var drops = parts.getDrops(new ArrayList<>());
+            clearParts();
+            for (ItemStack stack : drops) {
+                if (stack == null || stack.stackSize <= 0) continue;
+                EntityItem item = new EntityItem(world, x + .5, y + .5, z + .5, stack.copy());
+                item.motionX = item.motionY = item.motionZ = 0;
+                world.spawnEntityInWorld(item);
+            }
+            return true;
+        }
+        return false;
     }
 
     @Override
@@ -404,11 +704,18 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
         else if (pendingGridData != null && pendingGridData.hasKey(TAG_GRID))
             tag.setTag(TAG_GRID, pendingGridData.getCompoundTag(TAG_GRID));
         tag.setInteger(TAG_OWNER, ownerId);
+        if (parts != null && !parts.isEmpty()) {
+            NBTTagCompound data = new NBTTagCompound();
+            parts.writeToNBT(data);
+            tag.setTag(TAG_PARTS, data);
+        }
     }
 
     @Override
     public void loadNBTData(NBTTagCompound tag) {
         super.loadNBTData(tag);
+        clearParts();
+        if (tag.hasKey(TAG_PARTS)) ensureParts().readFromNBT(tag.getCompoundTag(TAG_PARTS));
         if (tag.hasKey(TAG_GRID)) {
             pendingGridData = new NBTTagCompound();
             pendingGridData.setTag(TAG_GRID, tag.getCompoundTag(TAG_GRID));
@@ -448,12 +755,14 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
 
     public IGridNode getGridNode(ForgeDirection dir) {
         if (!isServer()) return null;
+        if (hasPart(dir)) return parts.getGridNode(dir);
         if (dir != ForgeDirection.UNKNOWN && !isConnectedAtSide(dir)) return null;
         ensureGridNode();
         return gridNode;
     }
 
     public AECableType getCableConnectionType(ForgeDirection dir) {
+        if (hasPart(dir)) return parts.getCableConnectionType(dir);
         return isConnectedAtSide(dir) ? AECableType.DENSE : AECableType.NONE;
     }
 

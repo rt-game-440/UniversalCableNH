@@ -23,7 +23,14 @@ public class UniversalCableLateMixins implements ILateMixinLoader {
             mixins.add("ae2.MixinGridNode");
             mixins.add("ae2.MixinGridConnection");
             if (loadedMods.contains("gregtech")) {
+                mixins.add("ae2.MixinPartPlacement");
                 mixins.add("gt.MixinBaseMetaPipeEntity");
+                mixins.add("gt.MixinBehaviourWireCutter");
+                mixins.add("gt.MixinMetaPipeEntity");
+                mixins.add("gt.MixinBlockMachines");
+                if (loadedMods.contains("OpenComputers")) mixins.add("gt.MixinOpenComputersPort");
+                if (loadedMods.contains("BuildCraft|Transport")) mixins.add("gt.MixinBuildCraftPort");
+                if (loadedMods.contains("CoFHCore") || loadedMods.contains("CoFHAPI")) mixins.add("gt.MixinRfPort");
                 mixins.add("gt.MixinBaseMetaTileEntity");
                 mixins.add("gt.MixinGenerateNodeMapPower");
             }

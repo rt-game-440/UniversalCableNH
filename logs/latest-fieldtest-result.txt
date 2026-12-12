@@ -1,12 +1,25 @@
 [PASS] T1_GT_REGISTRATION : 40 种万用线缆均为 MTECable（ID 32100..32139，物品 gt.blockmachines，示例名「4x IV 万用超导线缆」），组装机配方 49 条
 [PASS] T2_GT_IDENTITY : 放置后方块为 GT BlockMachines、TE 为 BaseMetaPipeEntity、MTE 为 MTECable，挖掘工具 cutter；AE2 可见节点，相邻原版 GT 超导线不受影响
+[PASS] T14_PARTS : 37 种真实部件同格安装：[ToggleBus, InvertedToggleBus, CableAnchor, QuartzFiber, Monitor, SemiDarkMonitor, DarkMonitor, StorageBus, ImportBus, ExportBus, LevelEmitter, AdvancedLevelEmitter, AnnihilationPlane, IdentityAnnihilationPlane, FormationPlane, PatternTerminal, CraftingTerminal, CraftingDiagnosticTerminal, Terminal, StorageMonitor, ThroughputMonitor, ConversionMonitor, Interface, P2PTunnelME, P2PTunnelRedstone, P2PTunnelItems, P2PTunnelLiquids, P2PTunnelRF, P2PTunnelLight, P2PTunnelOpenComputers, P2PTunnelGT, P2PTunnelInterface, P2PTunnelSound, InterfaceTerminal, PatternTerminalEx, PartCreativeEnergy, PatternRepeater]
 [PASS] T4_ADAPTIVE_POWER : IV 8192V 注入万用线路：LV/HV/IV 机器各自按额定电压收电，经原版超导线转送与经原版 LV 锡线缆分支均正常，无机器爆炸、无线缆烧毁: (maxIn=32V,EU=640) (maxIn=512V,EU=10240) (maxIn=8192V,EU=163840) (maxIn=32V,EU=620) 
 [PASS] T8_MIXED_TIER_BURN : IV 与 LuV 万用线缆相连后 IV 一侧烧毁，LuV 保留
+[PASS] T18_DROPS : 挖拆、实际过压、过流和混接烧毁 60 tick 后均保留 1 个部件和 3 个库存物品
+[PASS] T21_PORTS : 原生 P2P 调谐、物品、流体及 GT 传电
+[PASS] T22_LAYERS : 接口、RF、OC、BC 端口及所有部件外侧节点隔离
+[PASS] T19_CONFLICT : 覆盖板、部件、连接互斥，邻格反连受阻，失败不扣物品
+[PASS] T15_PART_NETWORK : 部件=37 在线节点=36 入口=1 频道设备=29 拆除=false
 [PASS] T3_GT_WIRE_CUTTER : 真实铁剪线钳经玩家右键链路由 GT 原生处理：连接与断开均双向生效
 [PASS] T5_AE2_SINGLE_CHANNEL : online=40/40, relayUsed=2(期望 2), entryUsed=1(期望 1), hosted=40(期望 40)
 [PASS] T9_WIRELESS_ONE_TO_MANY : 跨 64 格无线：3/3 台 GT 机器通电 (inV=32,EU=640) (inV=512,EU=10240) (inV=8192,EU=163840) ，经万用线缆挂载的 40/40 台 ME 接口在线
 [PASS] T10_WIRELESS_HUB_RECOVERY : Hub 拆除重建后 40/40 台 ME 接口恢复在线
+[PASS] T25_PLANES : 形成、破坏、精准破坏面板及存储监控器联动
+[PASS] T26_TOGGLE : 开关总线与反相开关响应红石通断
+[PASS] T17_BENCH : 存储、输入、输出、样板、发信器与安全终端联动
 [PASS] T13_ZERO_TICK : 初始化后仍在 tick 的线缆 0/17，剪线钳点击后被唤醒=true，事后仍在 tick 的线缆 0/17
 [PASS] T12_SCREENSHOT : 已截取手持剪线钳瞄准万用线缆的画面（GT 九宫格框与 WAILA）
+[PASS] T23_PART_GUI : 客户端实际射线命中并打开合成终端 GUI
+[PASS] T24_PORTS_REJOIN : 重进后 P2P 频率、物品、流体及 GT 传电
+[PASS] T20_BENCH_REJOIN : 重进后配置与库存、阈值、样板和权限复验通过
+[PASS] T16_PART_REJOIN : 部件=37 在线节点=36 入口=1 频道设备=29 拆除=true
 [PASS] T11_REJOIN : 重进存档后线缆、连接面与 ME 网络保持：cable=true, connections=true, online=40/40, relayUsed=2
-=== SUMMARY: 11 PASSED, 0 FAILED (TOTAL 11) ===
+=== SUMMARY: 24 PASSED, 0 FAILED (TOTAL 24) ===

@@ -2,9 +2,12 @@ dependencies {
     compileOnly("com.github.GTNewHorizons:GT5-Unofficial:5.09.54.265:dev") {
         transitive = false
     }
-    compileOnly("com.github.GTNewHorizons:Applied-Energistics-2-Unofficial:rv3-beta-1108-GTNH:dev") {
+    compileOnly("com.github.GTNewHorizons:Applied-Energistics-2-Unofficial:rv3-beta-1095-GTNH:dev") {
         transitive = false
     }
+    // AE2 原生 P2P 端口的可选接口；仅编译，不打进模组。
+    compileOnly("com.github.GTNewHorizons:OpenComputers:1.12.68-GTNH:dev") { transitive = false }
+    compileOnly("com.github.GTNewHorizons:BuildCraft:7.1.65:dev") { transitive = false }
     // GT 5.09.54 的 BaseMetaPipeEntity 继承链引用 ModularUI 1，调用其方法需要在编译期可见
     compileOnly("com.github.GTNewHorizons:ModularUI:1.3.4:dev") {
         transitive = false

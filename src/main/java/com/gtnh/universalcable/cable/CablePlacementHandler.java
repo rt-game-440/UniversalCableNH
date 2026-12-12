@@ -17,6 +17,8 @@ public final class CablePlacementHandler {
     @SubscribeEvent
     public void onPlace(BlockEvent.PlaceEvent event) {
         if (event.world.isRemote || event.player == null) return;
+        // AE2 在已有宿主上装部件也发布 PlaceEvent，不能借此重写线缆归属。
+        if (event.blockSnapshot.getReplacedBlock() == event.placedBlock) return;
         if (event.world.getTileEntity(event.x, event.y, event.z) instanceof IGregTechTileEntity tile
             && tile.getMetaTileEntity() instanceof MTEUniversalCable cable) {
             cable.setOwner(event.player);

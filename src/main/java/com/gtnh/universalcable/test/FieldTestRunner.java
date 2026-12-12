@@ -65,6 +65,8 @@ public final class FieldTestRunner {
     /** 客户端截图目标：手持剪线钳看向的万用线缆坐标；截图完成后由客户端置 {@link #screenshotsDone}。 */
     public static volatile int[] camera;
     public static volatile boolean screenshotsDone;
+    public static volatile int[] partCamera;
+    public static volatile boolean openedPart;
 
     private enum Stage {
         IDLE,
@@ -75,6 +77,7 @@ public final class FieldTestRunner {
         VERIFY_AE,
         VERIFY_HUB_RECOVERY,
         SCREENSHOT,
+        PART_SCREENSHOT,
         REOPEN,
         VERIFY_REJOIN,
         FINALIZE
@@ -175,11 +178,17 @@ public final class FieldTestRunner {
                 safeRun("T8_SETUP", () -> setupT8MixedTier(world));
                 safeRun("T5_SETUP", () -> setupT5Wired(world));
                 safeRun("T9_SETUP", () -> setupT9Wireless(world));
+                safeRun("T21_SETUP", () -> ports(world).setupPorts());
+                safeRun("T17_SETUP", () -> bench(world).bench());
+                safeRun("T18_SETUP", () -> parts(world).setupDrops());
+                safeRun("T14_PARTS", () -> pass("T14_PARTS", parts(world).setup()));
                 counter = 0;
                 waitTicks = 25; // GT 机器 mTickTimer 需超过 20 才开始收电
                 stage = Stage.POWER;
             }
             case POWER -> {
+                if (counter == 0) safeRun("T18_BURN", () -> parts(world).burn());
+                if (counter == 0 || counter == 4 || counter == 8) safeRun("T21_TUNE", () -> ports(world).tune(counter / 2));
                 safeRun("T4_INJECT", () -> inject(world, powerEntry));
                 safeRun("T9_INJECT", () -> inject(world, wirelessHub));
                 if (++counter >= 20) stage = Stage.VERIFY_POWER;
@@ -191,6 +200,25 @@ public final class FieldTestRunner {
                 stage = Stage.VERIFY_AE;
             }
             case VERIFY_AE -> {
+                safeRun("T18_DROPS", () -> {
+                    parts(world).verifyDrops();
+                    pass("T18_DROPS", "挖拆、实际过压、过流和混接烧毁 60 tick 后均保留 1 个部件和 3 个库存物品");
+                });
+                safeRun("T21_PORTS", () -> {
+                    ports(world).verifyPorts(false);
+                    pass("T21_PORTS", "原生 P2P 调谐、物品、流体及 GT 传电");
+                });
+                safeRun("T22_LAYERS", () -> {
+                    parts(world).checkLayers();
+                    pass("T22_LAYERS", "接口、RF、OC、BC 端口及所有部件外侧节点隔离");
+                });
+                safeRun("T25_PLANES_SETUP", () -> parts(world).triggerPlanes());
+                safeRun("T17_TRANSFER", () -> bench(world).transfer());
+                safeRun("T19_CONFLICT", () -> {
+                    parts(world).conflicts();
+                    pass("T19_CONFLICT", "覆盖板、部件、连接互斥，邻格反连受阻，失败不扣物品");
+                });
+                safeRun("T15_PART_NETWORK", () -> pass("T15_PART_NETWORK", parts(world).verify(false)));
                 safeRun("T13_SETUP", () -> checkT13Asleep(world));
                 safeRun("T3_GT_WIRE_CUTTER", () -> runT3WireCutter(world));
                 safeRun("T5_AE2_SINGLE_CHANNEL", () -> verifyT5Wired(world));
@@ -201,6 +229,18 @@ public final class FieldTestRunner {
             }
             case VERIFY_HUB_RECOVERY -> {
                 safeRun("T10_WIRELESS_HUB_RECOVERY", () -> verifyT10HubRecovery(world));
+                safeRun("T25_PLANES", () -> {
+                    parts(world).verifyPlanes();
+                    pass("T25_PLANES", "形成、破坏、精准破坏面板及存储监控器联动");
+                });
+                safeRun("T26_TOGGLE", () -> {
+                    parts(world).switches();
+                    pass("T26_TOGGLE", "开关总线与反相开关响应红石通断");
+                });
+                safeRun("T17_BENCH", () -> {
+                    bench(world).verifyBench(false);
+                    pass("T17_BENCH", "存储、输入、输出、样板、发信器与安全终端联动");
+                });
                 safeRun("T13_ZERO_TICK", () -> verifyT13ZeroTick(world));
                 if (AUTO_TEST_ENABLED && !world.playerEntities.isEmpty()) {
                     safeRun("T12_SETUP", () -> setupScreenshot(world));
@@ -214,15 +254,26 @@ public final class FieldTestRunner {
                 if (screenshotsDone) {
                     pass("T12_SCREENSHOT", "已截取手持剪线钳瞄准万用线缆的画面（GT 九宫格框与 WAILA）");
                     camera = null;
+                    openedPart = false;
+                    safeRun("T23_AIM", () -> parts(world).aim());
+                    counter = 0;
+                    stage = Stage.PART_SCREENSHOT;
+                } else if (++counter > 600) {
+                    fail("T12_SCREENSHOT", "客户端 30 秒内未完成截图");
+                    camera = null;
+                    stage = Stage.FINALIZE;
+                }
+            }
+            case PART_SCREENSHOT -> {
+                if (partCamera == null || ++counter > 400) {
+                    partCamera = null;
+                    if (openedPart) pass("T23_PART_GUI", "客户端实际射线命中并打开合成终端 GUI");
+                    else fail("T23_PART_GUI", "未打开合成终端 GUI");
                     if (autoShutdownAfterRun) {
                         rejoined = false;
                         requestRejoin = true;
                         stage = Stage.REOPEN;
                     } else stage = Stage.FINALIZE;
-                } else if (++counter > 600) {
-                    fail("T12_SCREENSHOT", "客户端 30 秒内未完成截图");
-                    camera = null;
-                    stage = Stage.FINALIZE;
                 }
             }
             case REOPEN -> {
@@ -232,6 +283,15 @@ public final class FieldTestRunner {
                 }
             }
             case VERIFY_REJOIN -> {
+                safeRun("T24_PORTS_REJOIN", () -> {
+                    ports(world).verifyPorts(true);
+                    pass("T24_PORTS_REJOIN", "重进后 P2P 频率、物品、流体及 GT 传电");
+                });
+                safeRun("T20_BENCH_REJOIN", () -> {
+                    bench(world).verifyBench(true);
+                    pass("T20_BENCH_REJOIN", "重进后配置与库存、阈值、样板和权限复验通过");
+                });
+                safeRun("T16_PART_REJOIN", () -> pass("T16_PART_REJOIN", parts(world).verify(true)));
                 safeRun("T11_REJOIN", () -> verifyT11Rejoin(world));
                 stage = Stage.FINALIZE;
             }
@@ -245,6 +305,18 @@ public final class FieldTestRunner {
     }
 
     // ==================== T1：GT MetaTileEntity 注册 ====================
+
+    private PartFieldTest ports(WorldServer world) {
+        return new PartFieldTest(world, ox, oy + 12, oz + 8);
+    }
+
+    private PartFieldTest bench(WorldServer world) {
+        return new PartFieldTest(world, ox, oy + 12, oz - 8);
+    }
+
+    private PartFieldTest parts(WorldServer world) {
+        return new PartFieldTest(world, ox - 15, oy + 12, oz);
+    }
 
     private void runT1Registration() {
         int ok = 0;
@@ -309,7 +381,8 @@ public final class FieldTestRunner {
         boolean plainUntouched = plain instanceof BaseMetaPipeEntity && plain instanceof IGregTechTileEntity p
             && p.getMetaTileEntity() instanceof MTECable
             && !(p.getMetaTileEntity() instanceof MTEUniversalCable)
-            && ((IGridHost) plain).getGridNode(ForgeDirection.UNKNOWN) == null;
+            && ((IGridHost) plain).getGridNode(ForgeDirection.UNKNOWN) == null
+            && appeng.parts.PartPlacement.getExistingHost(plain) == null;
         if (isGtPipe && gtBlock && "cutter".equals(tool) && aeVisible && plainUntouched) {
             pass("T2_GT_IDENTITY", "放置后方块为 GT BlockMachines、TE 为 BaseMetaPipeEntity、MTE 为 MTECable，挖掘工具 cutter；"
                 + "AE2 可见节点，相邻原版 GT 超导线不受影响");
@@ -653,12 +726,14 @@ public final class FieldTestRunner {
         cable(world, x, y, z).connect(ForgeDirection.EAST);
 
         EntityPlayerMP viewer = (EntityPlayerMP) world.playerEntities.get(0);
+        viewer.capabilities.allowFlying = true;
         viewer.capabilities.isFlying = true;
         viewer.sendPlayerAbilities();
         viewer.inventory.setInventorySlotContents(viewer.inventory.currentItem, createTestWireCutter());
         viewer.inventoryContainer.detectAndSendChanges();
         // 站在线缆南侧 2 格、眼睛与线缆中心同高，正视北方
-        viewer.playerNetServerHandler.setPlayerLocation(x + 0.5, y + 0.5 - viewer.getEyeHeight(), z + 2.6, 180, 0);
+        world.setBlock(x, y - 2, z + 2, Blocks.glass);
+        viewer.playerNetServerHandler.setPlayerLocation(x + 0.5, y - 1, z + 2.6, 180, 4);
         screenshotsDone = false;
         camera = new int[] { x, y, z };
     }

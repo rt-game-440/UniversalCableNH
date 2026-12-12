@@ -64,12 +64,12 @@ public final class ClientAutoTestTrigger {
     @SubscribeEvent
     public void onRender(TickEvent.RenderTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !FieldTestRunner.AUTO_TEST_ENABLED) return;
-        if (FieldTestRunner.camera == null || FieldTestRunner.screenshotsDone) return;
+        if (FieldTestRunner.partCamera == null && (FieldTestRunner.camera == null || FieldTestRunner.screenshotsDone)) return;
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.theWorld == null || mc.thePlayer == null) return;
         if (captureFrame()) {
             java.io.File root = new java.io.File(System.getProperty("gtnhuniversalcable.autotest.report")).getParentFile();
-            net.minecraft.util.ScreenShotHelper.saveScreenshot(root, "cable-" + cameraTicks + ".png",
+            net.minecraft.util.ScreenShotHelper.saveScreenshot(root, (FieldTestRunner.partCamera == null ? "cable-" : "ae-parts-") + cameraTicks + ".png",
                 mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
             cameraTicks++;
         }
@@ -92,6 +92,24 @@ public final class ClientAutoTestTrigger {
             if (cameraTicks >= 90) {
                 cameraTicks = 0;
                 FieldTestRunner.screenshotsDone = true;
+            }
+        }
+        int[] pos = FieldTestRunner.partCamera;
+        if (pos != null && client.thePlayer != null) {
+            if (!captureFrame()) cameraTicks++;
+            if (cameraTicks == 55) {
+                var hit = client.objectMouseOver;
+                if (hit != null && hit.blockX == pos[0] && hit.blockY == pos[1] && hit.blockZ == pos[2]) {
+                    client.playerController.onPlayerRightClick(client.thePlayer, client.theWorld, null,
+                        hit.blockX, hit.blockY, hit.blockZ, hit.sideHit, hit.hitVec);
+                }
+            }
+            if (client.currentScreen != null && client.currentScreen.getClass().getSimpleName().contains("CraftingTerm"))
+                FieldTestRunner.openedPart = true;
+            if (cameraTicks >= 90) {
+                client.thePlayer.closeScreen();
+                cameraTicks = 0;
+                FieldTestRunner.partCamera = null;
             }
         }
         if (FieldTestRunner.INSTANCE.requestRejoin) {

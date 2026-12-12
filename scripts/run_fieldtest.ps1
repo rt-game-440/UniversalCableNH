@@ -43,8 +43,11 @@ $RunningPrism = Get-Process -Name "prismlauncher" -ErrorAction SilentlyContinue
 if ($RunningPrism) {
     Write-Host "[FieldTest] Closing running PrismLauncher (PID $($RunningPrism.Id -join ',')) so it re-reads instance.cfg"
     $RunningPrism | ForEach-Object { $_.CloseMainWindow() | Out-Null }
-    $RunningPrism | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
-    Get-Process -Name "prismlauncher" -ErrorAction SilentlyContinue | Stop-Process -Force
+    foreach ($Launcher in $RunningPrism) {
+        if (-not $Launcher.HasExited -and -not $Launcher.WaitForExit(10000)) {
+            throw "PrismLauncher did not close; refusing to terminate it forcibly."
+        }
+    }
     Start-Sleep -Seconds 1
 }
 
