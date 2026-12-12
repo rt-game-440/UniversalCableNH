@@ -1,15 +1,22 @@
 package com.gtnh.universalcable.network;
 
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtnh.universalcable.UniversalConfig;
+import com.gtnh.universalcable.cable.MTEUniversalCable;
+import com.gtnh.universalcable.tile.TileEntityWirelessTransceiver;
 
 import cofh.api.energy.IEnergyReceiver;
 import gregtech.api.GregTechAPI;
+import gregtech.api.graphs.GenerateNodeMap;
+import gregtech.api.graphs.GenerateNodeMapPower;
+import gregtech.api.graphs.Node;
 import gregtech.api.interfaces.tileentity.IBasicEnergyContainer;
 import gregtech.api.interfaces.tileentity.IEnergyConnected;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.metatileentity.BaseMetaPipeEntity;
 import gregtech.api.metatileentity.implementations.MTECable;
 import ic2.api.energy.EnergyNet;
 import ic2.api.energy.tile.IEnergySink;
@@ -30,7 +37,24 @@ public final class WorldEndpointAdapters {
      * @param intoSide  电能注入到目标方块的那个面（即连接方向的反面）
      */
     public static IEnergyEndpoint create(TileEntity sourceTe, TileEntity neighbor, ForgeDirection intoSide) {
-        if (neighbor == null || neighbor.isInvalid() || neighbor instanceof ICableNode) {
+        if (neighbor == null || neighbor.isInvalid()) {
+            return null;
+        }
+
+        // 0. GT 管道：万用线缆之间同属一张网；无线收发器把万用线缆当端点；普通 GT 线缆降到其额定电压送入
+        if (neighbor instanceof IGregTechTileEntity gtTe && gtTe.getMetaTileEntity() instanceof MTECable cable) {
+            if (!cable.isConnectedAtSide(intoSide)) return null;
+            if (cable instanceof MTEUniversalCable universal) {
+                return isUniversalCable(sourceTe) ? null : new UniversalCableEndpoint(neighbor, universal, intoSide);
+            }
+            return neighbor instanceof BaseMetaPipeEntity pipe ? new GTCableEndpoint(pipe, cable, intoSide) : null;
+        }
+
+        // 0.5 万用线缆 -> 无线收发器（收发器之间走无线网，不互为端点）
+        if (neighbor instanceof TileEntityWirelessTransceiver transceiver) {
+            return isUniversalCable(sourceTe) ? new TransceiverEndpoint(transceiver, intoSide) : null;
+        }
+        if (neighbor instanceof ICableNode) {
             return null;
         }
 
@@ -66,6 +90,178 @@ public final class WorldEndpointAdapters {
         }
 
         return null;
+    }
+
+    private static boolean isUniversalCable(TileEntity te) {
+        return te instanceof IGregTechTileEntity gt && gt.getMetaTileEntity() instanceof MTEUniversalCable;
+    }
+
+    /** 普通 GT 线缆：以其额定电压/电流为上限送入，由 GT 原生节点图继续分配。 */
+    private static final class GTCableEndpoint implements IEnergyEndpoint {
+
+        private final BaseMetaPipeEntity pipe;
+        private final MTECable cable;
+        private final ForgeDirection side;
+
+        GTCableEndpoint(BaseMetaPipeEntity pipe, MTECable cable, ForgeDirection side) {
+            this.pipe = pipe;
+            this.cable = cable;
+            this.side = side;
+        }
+
+        @Override
+        public boolean isValid() {
+            return !pipe.isInvalid() && pipe.getWorldObj() != null
+                && pipe.getMetaTileEntity() == cable
+                && cable.isConnectedAtSide(side);
+        }
+
+        @Override
+        public Object getTargetIdentity() {
+            return pipe;
+        }
+
+        @Override
+        public boolean needsEnergy() {
+            return true;
+        }
+
+        @Override
+        public long getMaxInputVoltage() {
+            return cable.mVoltage;
+        }
+
+        @Override
+        public long getMaxInputAmperage() {
+            return Math.max(1L, cable.mAmperage);
+        }
+
+        @Override
+        public long getDemandedEU() {
+            long v = getMaxInputVoltage();
+            long a = getMaxInputAmperage();
+            return v > Long.MAX_VALUE / a ? Long.MAX_VALUE : v * a;
+        }
+
+        @Override
+        public long injectEnergy(long voltage, long amperage) {
+            ensurePowerNodeMap();
+            return pipe.injectEnergyUnits(side, voltage, amperage);
+        }
+
+        /**
+         * GT 54 的线缆只有作为节点图节点时才能被注电；节点图通常由相邻 GT 机器生成，这里为“只挨着万用线缆”的 GT 线缆补建。
+         * 拓扑变化后先给 GT 机器 20 tick 自行重建，仍过期才由我们重建，避免清掉机器刚生成的节点图。
+         */
+        private void ensurePowerNodeMap() {
+            Node node = pipe.getNode();
+            if (node == null) {
+                new GenerateNodeMapPower(pipe);
+                return;
+            }
+            MinecraftServer server = MinecraftServer.getServer();
+            int stamp = CableNetworkManager.INSTANCE.getGtTopologyStamp();
+            if (server != null && node.mCreationTime < stamp && server.getTickCounter() - stamp > 20) {
+                GenerateNodeMap.clearNodeMap(node, -1);
+                new GenerateNodeMapPower(pipe);
+            }
+        }
+    }
+
+    /** 无线收发器向相邻万用线缆送电：交给线缆所在的万用电网。 */
+    private static final class UniversalCableEndpoint implements IEnergyEndpoint {
+
+        private final TileEntity tile;
+        private final MTEUniversalCable cable;
+        private final ForgeDirection side;
+
+        UniversalCableEndpoint(TileEntity tile, MTEUniversalCable cable, ForgeDirection side) {
+            this.tile = tile;
+            this.cable = cable;
+            this.side = side;
+        }
+
+        @Override
+        public boolean isValid() {
+            return cable.isNodeValid() && cable.isConnectedAtSide(side);
+        }
+
+        @Override
+        public Object getTargetIdentity() {
+            return tile;
+        }
+
+        @Override
+        public boolean needsEnergy() {
+            return true;
+        }
+
+        @Override
+        public long getMaxInputVoltage() {
+            return cable.tier.maxVoltage;
+        }
+
+        @Override
+        public long getMaxInputAmperage() {
+            return cable.size.amperage;
+        }
+
+        @Override
+        public long getDemandedEU() {
+            return getMaxInputVoltage() * getMaxInputAmperage();
+        }
+
+        @Override
+        public long injectEnergy(long voltage, long amperage) {
+            return cable.injectEnergyUnits(side, voltage, amperage);
+        }
+    }
+
+    /** 万用线缆向相邻无线收发器送电：交给收发器所在的无线电网。 */
+    private static final class TransceiverEndpoint implements IEnergyEndpoint {
+
+        private final TileEntityWirelessTransceiver transceiver;
+        private final ForgeDirection side;
+
+        TransceiverEndpoint(TileEntityWirelessTransceiver transceiver, ForgeDirection side) {
+            this.transceiver = transceiver;
+            this.side = side;
+        }
+
+        @Override
+        public boolean isValid() {
+            return transceiver.isNodeValid();
+        }
+
+        @Override
+        public Object getTargetIdentity() {
+            return transceiver;
+        }
+
+        @Override
+        public boolean needsEnergy() {
+            return transceiver.getChannelId() != null;
+        }
+
+        @Override
+        public long getMaxInputVoltage() {
+            return transceiver.getTier().maxVoltage;
+        }
+
+        @Override
+        public long getMaxInputAmperage() {
+            return transceiver.getSize().amperage;
+        }
+
+        @Override
+        public long getDemandedEU() {
+            return getMaxInputVoltage() * getMaxInputAmperage();
+        }
+
+        @Override
+        public long injectEnergy(long voltage, long amperage) {
+            return transceiver.injectEnergyUnits(side, voltage, amperage);
+        }
     }
 
     private static final class GTBasicContainerEndpoint implements IEnergyEndpoint {

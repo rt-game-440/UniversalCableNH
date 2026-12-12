@@ -4,6 +4,9 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.gtnh.universalcable.cable.MTEUniversalCable;
 
@@ -40,5 +43,22 @@ public abstract class MixinBaseMetaPipeEntity implements IGridHost {
     public void securityBreak() {
         MTEUniversalCable cable = uc$cable();
         if (cable != null) cable.securityBreak();
+    }
+
+    /** GT 管道默认不声明受电面；万用线缆在已连接面受电，供 GT 节点图把它识别为用电端点。 */
+    @Inject(method = "inputEnergyFrom(Lnet/minecraftforge/common/util/ForgeDirection;)Z", at = @At("HEAD"), cancellable = true)
+    private void uc$inputEnergyFrom(ForgeDirection side, CallbackInfoReturnable<Boolean> cir) {
+        MTEUniversalCable cable = uc$cable();
+        if (cable != null) cir.setReturnValue(cable.acceptsEnergyFrom(side));
+    }
+
+    @Inject(
+        method = "inputEnergyFrom(Lnet/minecraftforge/common/util/ForgeDirection;Z)Z",
+        at = @At("HEAD"),
+        cancellable = true)
+    private void uc$inputEnergyFromWait(ForgeDirection side, boolean waitForActive,
+        CallbackInfoReturnable<Boolean> cir) {
+        MTEUniversalCable cable = uc$cable();
+        if (cable != null) cir.setReturnValue(cable.acceptsEnergyFrom(side));
     }
 }

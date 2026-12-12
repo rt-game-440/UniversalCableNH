@@ -27,16 +27,18 @@ if (-not $Jar) {
     throw "No built reobfJar found in build\libs!"
 }
 
-Write-Host "[FieldTest] Deploying $($Jar.Name) -> $ModsDir"
-Get-ChildItem $ModsDir -Filter "gtnhuniversalcable-*.jar" | Remove-Item -Force
-Copy-Item $Jar.FullName (Join-Path $ModsDir $Jar.Name) -Force
-
-# 1.5 已运行的 PrismLauncher 会缓存 instance.cfg，--launch 会转交给它而忽略注入的 JVM 参数，必须先关闭
+# 1.5 游戏进程会锁住 mods 里的旧 jar，必须在部署前确认实例未运行
 $RunningGame = Get-CimInstance Win32_Process -Filter "Name='java.exe' or Name='javaw.exe'" |
     Where-Object { $_.CommandLine -match [regex]::Escape("instances/$InstanceName") }
 if ($RunningGame) {
     throw "实例 $InstanceName 的游戏进程仍在运行（PID $($RunningGame.ProcessId -join ',')），请先关闭游戏。"
 }
+
+Write-Host "[FieldTest] Deploying $($Jar.Name) -> $ModsDir"
+Get-ChildItem $ModsDir -Filter "gtnhuniversalcable-*.jar" | Remove-Item -Force
+Copy-Item $Jar.FullName (Join-Path $ModsDir $Jar.Name) -Force
+
+# 1.6 已运行的 PrismLauncher 会缓存 instance.cfg，--launch 会转交给它而忽略注入的 JVM 参数，必须先关闭
 $RunningPrism = Get-Process -Name "prismlauncher" -ErrorAction SilentlyContinue
 if ($RunningPrism) {
     Write-Host "[FieldTest] Closing running PrismLauncher (PID $($RunningPrism.Id -join ',')) so it re-reads instance.cfg"

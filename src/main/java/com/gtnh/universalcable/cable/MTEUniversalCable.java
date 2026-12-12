@@ -3,6 +3,7 @@ package com.gtnh.universalcable.cable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 
 import net.minecraft.entity.player.EntityPlayer;
@@ -15,9 +16,15 @@ import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtnh.universalcable.ae2.IUniversalChannelNode;
+import com.gtnh.universalcable.UniversalConfig;
 import com.gtnh.universalcable.ae2.UniversalChannelStats;
+import com.gtnh.universalcable.network.CableNetworkManager;
 import com.gtnh.universalcable.network.CableSize;
 import com.gtnh.universalcable.network.CableTier;
+import com.gtnh.universalcable.network.ICableNode;
+import com.gtnh.universalcable.network.IEnergyEndpoint;
+import com.gtnh.universalcable.network.UniversalEnergyNetwork;
+import com.gtnh.universalcable.network.WorldEndpointAdapters;
 
 import appeng.api.AEApi;
 import appeng.api.networking.GridFlags;
@@ -44,12 +51,16 @@ import mcp.mobius.waila.api.IWailaConfigHandler;
 import mcp.mobius.waila.api.IWailaDataAccessor;
 
 /**
- * 万用线缆：本体就是一根 GT {@link MTECable}（超导、零损耗、绝缘），由 GT 原生负责放置、剪线钳、传电、烧线、染色、覆盖板、WAILA。
- * 在此基础上额外持有一个 AE2 GridNode，让同一套 GT 连接面同时承载 ME 网络，并按“整条线缆只占上游 1 个频道”参与 AE2 寻路。
- * <p>
+ * 万用线缆：本体就是一根 GT {@link MTECable}（超导、零损耗、绝缘），由 GT 原生负责放置、剪线钳、连接、染色、覆盖板、WAILA。
+ * 在此基础上扩展三件事：
+ * <ul>
+ * <li>传电改走 {@link UniversalEnergyNetwork}：按每台机器的安全电压自适应降压，送入普通 GT 线缆时降到其额定电压；</li>
+ * <li>0 tick：初始化完成后用 GT 原生 tryDisableTicking 移出 tick 列表，连接/邻居/覆盖板/染色变化时临时唤醒；</li>
+ * <li>额外持有一个 AE2 GridNode，同一套 GT 连接面同时承载 ME 网络，整条线缆只占上游 1 个频道。</li>
+ * </ul>
  * AE2 通过 Mixin 让 GT 的 BaseMetaPipeEntity 实现 {@link IGridHost}，再转交给本类。
  */
-public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversalChannelNode {
+public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversalChannelNode, ICableNode {
 
     private static final String TAG_GRID = "uc_grid";
     private static final String TAG_OWNER = "uc_owner";
@@ -62,6 +73,11 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
     private NBTTagCompound pendingGridData;
     private int ownerId = -1;
     private Group group;
+
+    private UniversalEnergyNetwork energyNetwork;
+    private boolean burnedOut;
+    /** 唤醒后至少保持 tick 到该计时值，保证 GT 完成连接同步。 */
+    private long awakeUntil;
 
     /** 注册用构造（占用 GT MetaTileEntity ID）。 */
     public MTEUniversalCable(int id, CableTier tier, CableSize size) {
@@ -188,6 +204,8 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
     private void onConnectionsChanged() {
         invalidateGroup();
         if (!isServer()) return;
+        dropEnergyNetwork(true);
+        wake();
         if (gridNode == null) {
             ensureGridNode();
             return;
@@ -213,23 +231,170 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
     public void onColorChangeServer(byte color) {
         super.onColorChangeServer(color);
         invalidateGroup();
+        dropEnergyNetwork(true);
+        wake();
         if (gridNode != null) gridNode.updateState();
     }
 
     @Override
     public void onRemoval() {
+        dropEnergyNetwork(false);
         destroyGridNode();
         super.onRemoval();
     }
 
     @Override
     public void onUnload() {
+        dropEnergyNetwork(false);
         if (gridNode != null) {
             pendingGridData = new NBTTagCompound();
             gridNode.saveToNBT(TAG_GRID, pendingGridData);
         }
         destroyGridNode();
         super.onUnload();
+    }
+
+    // ==================== 0 tick：GT 原生停 tick / 唤醒 ====================
+
+    @Override
+    public void onPostTick(IGregTechTileEntity base, long tick) {
+        super.onPostTick(base, tick);
+        // GT 在 timer 10 时加入 IC2 电网并同步方块；之后只要没有待处理的连接检查就移出 tick 列表（有覆盖板时 GT 自己会拒绝）
+        if (base.isServerSide() && tick > 30 && tick >= awakeUntil && !mCheckConnections) base.tryDisableTicking();
+    }
+
+    /** 临时恢复 tick，让 GT 处理连接同步、连接检查与覆盖板。 */
+    private void wake() {
+        IGregTechTileEntity base = getBaseMetaTileEntity();
+        if (base == null || !isServer()) return;
+        awakeUntil = base.getTimer() + 5;
+        base.enableTicking();
+    }
+
+    @Override
+    public void setCheckConnections() {
+        // GT 在相邻方块变化时调用
+        super.setCheckConnections();
+        if (energyNetwork != null) energyNetwork.markEndpointsDirty();
+        wake();
+    }
+
+    @Override
+    protected void onCoverChangedServer() {
+        super.onCoverChangedServer();
+        if (energyNetwork != null) energyNetwork.markEndpointsDirty();
+        wake();
+    }
+
+    @Override
+    public void onMachineBlockUpdate() {
+        // GT 线缆拓扑更新的广播会经过所有相连的 MTECable：相邻普通 GT 线缆的节点图可能已过期
+        super.onMachineBlockUpdate();
+        CableNetworkManager.INSTANCE.markGtTopologyChanged();
+        if (energyNetwork != null) energyNetwork.markEndpointsDirty();
+    }
+
+    // ==================== 传电：万用电网（自适应降压） ====================
+
+    @Override
+    public long injectEnergyUnits(ForgeDirection side, long voltage, long amperage) {
+        return receiveEnergy(side, voltage, amperage);
+    }
+
+    @Override
+    public long transferElectricity(ForgeDirection side, long voltage, long amperage,
+        HashSet<TileEntity> alreadyPassedSet) {
+        return receiveEnergy(side, voltage, amperage);
+    }
+
+    private long receiveEnergy(ForgeDirection side, long voltage, long amperage) {
+        if (burnedOut || amperage <= 0 || voltage <= 0 || !isServer()) return 0L;
+        IGregTechTileEntity base = getBaseMetaTileEntity();
+        if (side != ForgeDirection.UNKNOWN) {
+            if (!isConnectedAtSide(side) || !base.getCoverAtSide(side)
+                .letsEnergyIn()) return 0L;
+        }
+        UniversalEnergyNetwork net = getOrCreateEnergyNetwork();
+        if (net == null) return 0L;
+        Object source = side == ForgeDirection.UNKNOWN ? null : base.getTileEntityAtSide(side);
+        long used = net.injectEnergy(voltage, amperage, source);
+        if (used > 0L || net.getTransferredEUThisTick() > 0L) CableNetworkManager.INSTANCE.markActiveThisTick(net);
+        return used;
+    }
+
+    /** 供 Mixin 回答 GT 的 inputEnergyFrom：已连接面受电。 */
+    public boolean acceptsEnergyFrom(ForgeDirection side) {
+        return !burnedOut && (side == ForgeDirection.UNKNOWN || isConnectedAtSide(side));
+    }
+
+    public UniversalEnergyNetwork getOrCreateEnergyNetwork() {
+        if (energyNetwork == null && !burnedOut && isServer()) CableNetworkManager.INSTANCE.rebuildImmediate(this);
+        return energyNetwork;
+    }
+
+    public UniversalEnergyNetwork getEnergyNetwork() {
+        return energyNetwork;
+    }
+
+    public void setEnergyNetwork(UniversalEnergyNetwork network) {
+        this.energyNetwork = network;
+    }
+
+    /** 拓扑变化：整张网作废（下次注电时惰性重建），可选地在下一 tick 立即重建以执行混接烧线规则。 */
+    private void dropEnergyNetwork(boolean scheduleRebuild) {
+        UniversalEnergyNetwork old = energyNetwork;
+        energyNetwork = null;
+        if (old != null) {
+            for (ICableNode node : old.getNodes()) {
+                if (node instanceof MTEUniversalCable cable) cable.energyNetwork = null;
+            }
+        }
+        if (scheduleRebuild && !burnedOut && isServer()) CableNetworkManager.INSTANCE.scheduleTopologyRebuild(this);
+    }
+
+    @Override
+    public CableTier getTier() {
+        return tier;
+    }
+
+    @Override
+    public CableSize getSize() {
+        return size;
+    }
+
+    @Override
+    public boolean isNodeValid() {
+        IGregTechTileEntity base = getBaseMetaTileEntity();
+        return !burnedOut && base != null
+            && base.getMetaTileEntity() == this
+            && !((TileEntity) base).isInvalid();
+    }
+
+    @Override
+    public void collectEndpoints(List<IEnergyEndpoint> out) {
+        IGregTechTileEntity base = getBaseMetaTileEntity();
+        if (base == null || !isServer()) return;
+        for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+            if (!isConnectedAtSide(side) || !base.getCoverAtSide(side)
+                .letsEnergyOut()) continue;
+            IEnergyEndpoint endpoint = WorldEndpointAdapters
+                .create((TileEntity) base, base.getTileEntityAtSide(side), side.getOpposite());
+            if (endpoint != null) out.add(endpoint);
+        }
+    }
+
+    @Override
+    public void onBurnout(BurnoutReason reason) {
+        IGregTechTileEntity base = getBaseMetaTileEntity();
+        if (burnedOut || base == null || !isServer()) return;
+        burnedOut = true;
+        energyNetwork = null;
+        if (UniversalConfig.enableBurnoutFireEffect) {
+            base.setToFire();
+        } else {
+            base.getWorld()
+                .setBlockToAir(base.getXCoord(), base.getYCoord(), base.getZCoord());
+        }
     }
 
     @Override

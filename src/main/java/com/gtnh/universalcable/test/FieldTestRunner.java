@@ -96,7 +96,13 @@ public final class FieldTestRunner {
 
     private int[] powerEntry;
     private final List<int[]> powerMachines = new ArrayList<>();
-    private int[] powerGtWire;
+    private final List<int[]> powerWires = new ArrayList<>();
+
+    private int[] mixedLow, mixedHigh;
+
+    private final List<int[]> zeroTickCables = new ArrayList<>();
+    private int t13TickingBeforeClick = -1;
+    private boolean t13WokeOnClick;
 
     private final List<int[]> wiredInterfaces = new ArrayList<>();
     private int[] wiredRelay;
@@ -137,6 +143,8 @@ public final class FieldTestRunner {
         oy = 0;
         camera = null;
         screenshotsDone = false;
+        t13TickingBeforeClick = -1;
+        t13WokeOnClick = false;
     }
 
     @SubscribeEvent
@@ -164,6 +172,7 @@ public final class FieldTestRunner {
                 safeRun("T2_GT_IDENTITY", () -> runT2Identity(world));
                 safeRun("T3_SETUP", () -> setupT3WireCutter(world));
                 safeRun("T4_SETUP", () -> setupT4Power(world));
+                safeRun("T8_SETUP", () -> setupT8MixedTier(world));
                 safeRun("T5_SETUP", () -> setupT5Wired(world));
                 safeRun("T9_SETUP", () -> setupT9Wireless(world));
                 counter = 0;
@@ -176,12 +185,14 @@ public final class FieldTestRunner {
                 if (++counter >= 20) stage = Stage.VERIFY_POWER;
             }
             case VERIFY_POWER -> {
-                safeRun("T4_GT_NATIVE_POWER", () -> verifyT4Power(world));
-                safeRun("T3_GT_WIRE_CUTTER", () -> runT3WireCutter(world));
+                safeRun("T4_ADAPTIVE_POWER", () -> verifyT4Power(world));
+                safeRun("T8_MIXED_TIER_BURN", () -> verifyT8MixedTier(world));
                 waitTicks = 40;
                 stage = Stage.VERIFY_AE;
             }
             case VERIFY_AE -> {
+                safeRun("T13_SETUP", () -> checkT13Asleep(world));
+                safeRun("T3_GT_WIRE_CUTTER", () -> runT3WireCutter(world));
                 safeRun("T5_AE2_SINGLE_CHANNEL", () -> verifyT5Wired(world));
                 safeRun("T9_WIRELESS_ONE_TO_MANY", () -> verifyT9Wireless(world));
                 safeRun("T10_SETUP", () -> triggerT10HubRebuild(world));
@@ -190,6 +201,7 @@ public final class FieldTestRunner {
             }
             case VERIFY_HUB_RECOVERY -> {
                 safeRun("T10_WIRELESS_HUB_RECOVERY", () -> verifyT10HubRecovery(world));
+                safeRun("T13_ZERO_TICK", () -> verifyT13ZeroTick(world));
                 if (AUTO_TEST_ENABLED && !world.playerEntities.isEmpty()) {
                     safeRun("T12_SETUP", () -> setupScreenshot(world));
                     counter = 0;
@@ -327,6 +339,7 @@ public final class FieldTestRunner {
         fp.inventory.mainInventory[fp.inventory.currentItem] = cutter;
         boolean before = a.isConnectedAtSide(ForgeDirection.EAST) || b.isConnectedAtSide(ForgeDirection.WEST);
         clickWithHeldItem(world, fp, x, y, z, ForgeDirection.EAST);
+        t13WokeOnClick = world.loadedTileEntityList.contains(world.getTileEntity(x, y, z));
         boolean connected = a.isConnectedAtSide(ForgeDirection.EAST) && b.isConnectedAtSide(ForgeDirection.WEST);
         clickWithHeldItem(world, fp, x, y, z, ForgeDirection.EAST);
         boolean disconnected = !a.isConnectedAtSide(ForgeDirection.EAST) && !b.isConnectedAtSide(ForgeDirection.WEST);
@@ -358,31 +371,49 @@ public final class FieldTestRunner {
         return GregTechAPI.sWireCutterList.iterator().next().toStack();
     }
 
-    // ==================== T4：GT 原生传电，与原版 GT 超导线混接 ====================
+    // ==================== T4：自适应降压，与原版 GT 线缆混接 ====================
 
     private void setupT4Power(WorldServer world) {
         powerMachines.clear();
+        powerWires.clear();
+        zeroTickCables.clear();
         FakePlayer fp = FakePlayerFactory.getMinecraft(world);
         int x = ox, y = oy, z = oz + 10;
-        // x..x+3 万用线缆，x+4 原版 GT IV 超导线，x+5 万用线缆；x+1、x+3、x+5 顶上各一台 IV 打粉机
+        // x..x+3 万用 IV 线缆，x+4 原版 GT IV 超导线，x+5 万用线缆；
+        // x+1 顶上 LV 打粉机、x+3 顶上 HV 打粉机、x+5 顶上 IV 打粉机（经原版超导线转送）；
+        // x+2 南侧接一段原版 LV 锡线缆，其上一台 LV 打粉机（万用网络按锡线缆额定电压降压送入）
         for (int i = 0; i <= 5; i++) {
             ItemStack stack = i == 4 ? GTOreDictUnificator.get(OrePrefixes.wireGt04, Materials.SuperconductorIV, 1L)
                 : UniversalCables.stack(CableTier.IV, CableSize.X16, 1);
             placeGTOrAEBlock(world, fp, stack, x + i, y, z, null);
+            if (i != 4) zeroTickCables.add(new int[] { x + i, y, z });
         }
-        powerGtWire = new int[] { x + 4, y, z };
-        for (int i = 1; i <= 5; i += 2) {
-            placeGTOrAEBlock(world, fp, ItemList.Machine_IV_Macerator.get(1L), x + i, y + 1, z, ForgeDirection.SOUTH);
-            powerMachines.add(new int[] { x + i, y + 1, z });
+        powerWires.add(new int[] { x + 4, y, z });
+        ItemList[] machines = { ItemList.Machine_LV_Macerator, ItemList.Machine_HV_Macerator, ItemList.Machine_IV_Macerator };
+        for (int i = 0; i < 3; i++) {
+            int mx = x + 1 + i * 2;
+            placeGTOrAEBlock(world, fp, machines[i].get(1L), mx, y + 1, z, ForgeDirection.SOUTH);
+            powerMachines.add(new int[] { mx, y + 1, z });
         }
+        placeGTOrAEBlock(world, fp, GTOreDictUnificator.get(OrePrefixes.cableGt01, Materials.Tin, 1L), x + 2, y, z + 1, null);
+        powerWires.add(new int[] { x + 2, y, z + 1 });
+        placeGTOrAEBlock(world, fp, ItemList.Machine_LV_Macerator.get(1L), x + 2, y + 1, z + 1, ForgeDirection.SOUTH);
+        powerMachines.add(new int[] { x + 2, y + 1, z + 1 });
+
         for (int i = 0; i <= 5; i++) {
-            var pipe = (gregtech.api.interfaces.metatileentity.IConnectable) ((IGregTechTileEntity) world
-                .getTileEntity(x + i, y, z)).getMetaTileEntity();
+            var pipe = connectable(world, x + i, y, z);
             if (i < 5) pipe.connect(ForgeDirection.EAST);
             if (i % 2 == 1) pipe.connect(ForgeDirection.UP);
         }
+        cable(world, x + 2, y, z).connect(ForgeDirection.SOUTH);
+        connectable(world, x + 2, y, z + 1).connect(ForgeDirection.UP);
         cable(world, x, y, z).connect(ForgeDirection.DOWN);
         powerEntry = new int[] { x, y, z };
+    }
+
+    private static gregtech.api.interfaces.metatileentity.IConnectable connectable(WorldServer world, int x, int y, int z) {
+        return (gregtech.api.interfaces.metatileentity.IConnectable) ((IGregTechTileEntity) world.getTileEntity(x, y, z))
+            .getMetaTileEntity();
     }
 
     private static void inject(WorldServer world, int[] pos) {
@@ -397,17 +428,71 @@ public final class FieldTestRunner {
         for (int[] p : powerMachines) {
             TileEntity te = world.getTileEntity(p[0], p[1], p[2]);
             if (te instanceof IBasicEnergyContainer c) {
-                details.append(String.format("(%d,EU=%d) ", p[0], c.getStoredEU()));
+                details.append(String.format("(maxIn=%dV,EU=%d) ", c.getInputVoltage(), c.getStoredEU()));
                 if (c.getStoredEU() > 0) powered++;
             } else details.append("(missing) ");
         }
-        boolean wireAlive = world.getTileEntity(powerGtWire[0], powerGtWire[1], powerGtWire[2]) instanceof BaseMetaPipeEntity;
-        boolean entryAlive = cable(world, powerEntry[0], powerEntry[1], powerEntry[2]) != null;
-        if (powered == powerMachines.size() && wireAlive && entryAlive) {
-            pass("T4_GT_NATIVE_POWER", "IV 8192V 经万用线缆→原版 GT 超导线→万用线缆，3/3 台 IV 机器通电，线缆无损: " + details);
-        } else {
-            fail("T4_GT_NATIVE_POWER", "powered=" + powered + "/3, wireAlive=" + wireAlive + ", entryAlive=" + entryAlive + " " + details);
+        int wiresAlive = 0;
+        for (int[] p : powerWires) {
+            if (world.getTileEntity(p[0], p[1], p[2]) instanceof BaseMetaPipeEntity) wiresAlive++;
         }
+        int cablesAlive = 0;
+        for (int[] p : zeroTickCables) {
+            if (cable(world, p[0], p[1], p[2]) != null) cablesAlive++;
+        }
+        if (powered == powerMachines.size() && wiresAlive == powerWires.size() && cablesAlive == zeroTickCables.size()) {
+            pass("T4_ADAPTIVE_POWER", "IV 8192V 注入万用线路：LV/HV/IV 机器各自按额定电压收电，经原版超导线转送与"
+                + "经原版 LV 锡线缆分支均正常，无机器爆炸、无线缆烧毁: " + details);
+        } else {
+            fail("T4_ADAPTIVE_POWER", "powered=" + powered + "/" + powerMachines.size() + ", gtWiresAlive=" + wiresAlive + "/"
+                + powerWires.size() + ", universalAlive=" + cablesAlive + "/" + zeroTickCables.size() + " " + details);
+        }
+    }
+
+    // ==================== T8：混接不同电压等级时烧掉低等级线缆 ====================
+
+    private void setupT8MixedTier(WorldServer world) {
+        FakePlayer fp = FakePlayerFactory.getMinecraft(world);
+        int x = ox + 10, y = oy, z = oz + 10;
+        placeGTOrAEBlock(world, fp, UniversalCables.stack(CableTier.IV, CableSize.X1, 1), x, y, z, null);
+        placeGTOrAEBlock(world, fp, UniversalCables.stack(CableTier.LuV, CableSize.X1, 1), x + 1, y, z, null);
+        mixedLow = new int[] { x, y, z };
+        mixedHigh = new int[] { x + 1, y, z };
+        cable(world, x, y, z).connect(ForgeDirection.EAST);
+    }
+
+    private void verifyT8MixedTier(WorldServer world) {
+        boolean lowGone = cable(world, mixedLow[0], mixedLow[1], mixedLow[2]) == null;
+        boolean highAlive = cable(world, mixedHigh[0], mixedHigh[1], mixedHigh[2]) != null;
+        if (lowGone && highAlive) pass("T8_MIXED_TIER_BURN", "IV 与 LuV 万用线缆相连后 IV 一侧烧毁，LuV 保留");
+        else fail("T8_MIXED_TIER_BURN", "lowGone=" + lowGone + ", highAlive=" + highAlive);
+    }
+
+    // ==================== T13：0 tick ====================
+
+    private int countTicking(WorldServer world, List<int[]> positions) {
+        int ticking = 0;
+        for (int[] p : positions) {
+            TileEntity te = world.getTileEntity(p[0], p[1], p[2]);
+            if (te != null && world.loadedTileEntityList.contains(te)) ticking++;
+        }
+        return ticking;
+    }
+
+    /** 在 T3 点击前调用：T4 供电线路、T5 ME 线路与 T3 两格线缆都应已休眠。 */
+    private void checkT13Asleep(WorldServer world) {
+        for (int i = 0; i < 10; i++) zeroTickCables.add(new int[] { wiredEntry[0] + i, wiredEntry[1], wiredEntry[2] });
+        zeroTickCables.add(new int[] { ox, oy, oz - 3 });
+        zeroTickCables.add(new int[] { ox + 1, oy, oz - 3 });
+        t13TickingBeforeClick = countTicking(world, zeroTickCables);
+    }
+
+    private void verifyT13ZeroTick(WorldServer world) {
+        int tickingNow = countTicking(world, zeroTickCables);
+        String msg = String.format("初始化后仍在 tick 的线缆 %d/%d，剪线钳点击后被唤醒=%s，事后仍在 tick 的线缆 %d/%d",
+            t13TickingBeforeClick, zeroTickCables.size(), t13WokeOnClick, tickingNow, zeroTickCables.size());
+        if (t13TickingBeforeClick == 0 && t13WokeOnClick && tickingNow == 0) pass("T13_ZERO_TICK", msg);
+        else fail("T13_ZERO_TICK", msg);
     }
 
     // ==================== T5：AE2 整条线缆只占 1 个上游频道 ====================

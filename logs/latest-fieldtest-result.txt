@@ -1,10 +1,12 @@
 [PASS] T1_GT_REGISTRATION : 40 种万用线缆均为 MTECable（ID 32100..32139，物品 gt.blockmachines，示例名「4x IV 万用超导线缆」），组装机配方 49 条
 [PASS] T2_GT_IDENTITY : 放置后方块为 GT BlockMachines、TE 为 BaseMetaPipeEntity、MTE 为 MTECable，挖掘工具 cutter；AE2 可见节点，相邻原版 GT 超导线不受影响
-[PASS] T4_GT_NATIVE_POWER : IV 8192V 经万用线缆→原版 GT 超导线→万用线缆，3/3 台 IV 机器通电，线缆无损: (-896,EU=163840) (-894,EU=163840) (-892,EU=163840) 
+[PASS] T4_ADAPTIVE_POWER : IV 8192V 注入万用线路：LV/HV/IV 机器各自按额定电压收电，经原版超导线转送与经原版 LV 锡线缆分支均正常，无机器爆炸、无线缆烧毁: (maxIn=32V,EU=640) (maxIn=512V,EU=10240) (maxIn=8192V,EU=163840) (maxIn=32V,EU=620) 
+[PASS] T8_MIXED_TIER_BURN : IV 与 LuV 万用线缆相连后 IV 一侧烧毁，LuV 保留
 [PASS] T3_GT_WIRE_CUTTER : 真实铁剪线钳经玩家右键链路由 GT 原生处理：连接与断开均双向生效
 [PASS] T5_AE2_SINGLE_CHANNEL : online=40/40, relayUsed=2(期望 2), entryUsed=1(期望 1), hosted=40(期望 40)
 [PASS] T9_WIRELESS_ONE_TO_MANY : 跨 64 格无线：3/3 台 GT 机器通电 (inV=32,EU=640) (inV=512,EU=10240) (inV=8192,EU=163840) ，经万用线缆挂载的 40/40 台 ME 接口在线
 [PASS] T10_WIRELESS_HUB_RECOVERY : Hub 拆除重建后 40/40 台 ME 接口恢复在线
+[PASS] T13_ZERO_TICK : 初始化后仍在 tick 的线缆 0/17，剪线钳点击后被唤醒=true，事后仍在 tick 的线缆 0/17
 [PASS] T12_SCREENSHOT : 已截取手持剪线钳瞄准万用线缆的画面（GT 九宫格框与 WAILA）
 [PASS] T11_REJOIN : 重进存档后线缆、连接面与 ME 网络保持：cable=true, connections=true, online=40/40, relayUsed=2
-=== SUMMARY: 9 PASSED, 0 FAILED (TOTAL 9) ===
+=== SUMMARY: 11 PASSED, 0 FAILED (TOTAL 11) ===
