@@ -22,6 +22,6 @@
 | 中英文无线界面和 Waila | TileEntityWirelessTransceiver 的标题、频道、权限、节点、提示和 Waila 的未绑定状态仍使用中文常量。 | 补齐两份语言资源，使用 ModularUI 动态翻译和 Waila 翻译键。T38 打开管理页并截图。 |
 | ME 补电仅受供电、需求和接收端能力限制 | WorldEndpointAdapters.GridFeedEndpoint 仍按 `Integer.MAX_VALUE` 查询和发送，可能截断大额充电。 | 从本地 AE2 确认 IEnergyGrid 使用 double，查询时传入本次可用电量并按 1 EU 结算，防止大整数转 double 时向上舍入。T37 使用临时扩容的 AE2 控制器核对单次 2³² EU 补电。直接连接 AE2 GTPowerSink 仍遵守该设备自身的 int 接口限制。 |
 
-[原始实机报告](../logs/latest-fieldtest-result.txt) · [展台](../logs/screenshots/cable-150.png) · [近照](../logs/screenshots/cable-220.png) · [背包](../logs/screenshots/cable-180.png) · [无线管理页](../logs/screenshots/cable-260.png)
+本地实机报告 `logs/latest-fieldtest-result.txt`（未纳入仓库追踪） · [展台](images/cable-showcase.png) · [近照](images/cable-ae2-parts.png) · [无线管理页](images/wireless-gui.png)
 
 Standards 共 4 条建议，重点是 NEI 故障诊断。Spec 共 2 项，重点是大额 ME 补电的 32 位上限。六项均已修改。

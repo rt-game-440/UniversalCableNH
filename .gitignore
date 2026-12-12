@@ -46,6 +46,7 @@ tags
 
 # Logs #
 *.log*
+logs/
 
 # Environment #
 ## General ##

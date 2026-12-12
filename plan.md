@@ -8,7 +8,7 @@
 - 仅一个 AE 频道。默认正面，剪线钳或 GUI 切换六面。物品与流体各 16 个输入配置槽、独立自动拉取参数，保留手动和电路槽。两路输出各有独立元件槽、过滤、缓存模式、空间检查、优先级和刷新周期，默认 1600 件和 128000 L。断网暂存，重连继续输出；重进、换盘、拆装不丢失或复制库存。
 - MUI2 主面板显示联网、启用角色和缓存量，四个入口分别打开原生设置页。左键切换颜色，右键反向，中键清除。两个输入分组独立，异色不混配、未染色共享。外壳与 AE 接线共用第三色，喷漆只改这一色。万用线缆已按 GT 色表换算到 AE，以前用反色连线的存档可能需要重染。
 - 通用仓位按明确允许的角色登记，单角色位只登记该角色。蒸馏塔逐层输出，装配线按顺序，不代替能源、维护及未适配的自定义仓位。四个逻辑仓使用同一个真实方块、节点和网络权限。
-- 自动验收：先执行 .\gradlew.bat test reobfJar，再运行 powershell -ExecutionPolicy Bypass -File scripts/run_fieldtest.ps1 -IOReport。隔离环境检查合成与 NEI、单频道、化反实际配方及分色、缓存与换盘、受限仓位、跨重进和面板截图，报告见 [第四期实机结果](logs/phase4-fieldtest.txt)。
+- 自动验收：先执行 .\gradlew.bat test reobfJar，再运行 powershell -ExecutionPolicy Bypass -File scripts/run_fieldtest.ps1 -IOReport。隔离环境检查合成与 NEI、单频道、化反实际配方及分色、缓存与换盘、受限仓位、跨重进和面板截图，报告输出至本地 `logs/phase4-fieldtest.txt`。
 
 ## 第三期：无限电流与玻璃外观
 
@@ -16,11 +16,11 @@ IV、LuV、ZPM、UV、UHV、UEV、UIV、UMV 各保留一根正式线缆。每档
 
 有线与无线均取消额定电流、过流烧毁及收发器限流设置。实际传输受电源、设备需求和接收端接口限制。保留过压和混压烧毁、零线损、自动变压、整数包余量、轮询及防回环。无线频道、权限和吞吐统计保持可用。
 
-世界和物品都用 GT 的静态渲染绘制 2/16 格电压色内芯与 4/16 格半透明玻璃外壳。GT 染色作用于管壁，网络隔离和部件交互保持原规则。见[明暗背景与接头](logs/screenshots/cable-150.png)、[接头近照](logs/screenshots/cable-220.png)、[背包](logs/screenshots/cable-180.png)及[部件](logs/screenshots/ae-parts-40.png)。
+世界和物品都用 GT 的静态渲染绘制 2/16 格电压色内芯与 4/16 格半透明玻璃外壳。GT 染色作用于管壁，网络隔离和部件交互保持原规则。见[明暗背景与接头](docs/images/cable-showcase.png)与[接头近照](docs/images/cable-ae2-parts.png)。
 
 每档使用同级 2x 超导线一根、AE 致密线缆两根、焊锡 144 mB 和集成电路 1，保留原加工时间与耗电，默认产出 4 根。收发器用同档正式线缆两根，绑定器用 IV 正式线缆一根。
 
-单测覆盖同级 64A、1024A、多电源、电压保护和极值记账。实机 T1 检查注册和创造栏，T33 检查无线高电流，T34 检查 40 个旧 ID 重进，T35 检查 NEI，T36 检查染色隔离。T37 在临时世界为真实 AE2 控制器扩容，检查单次 2³² EU 补电的实收、扣电与结余，随后恢复容量。T38 打开[无线管理界面](logs/screenshots/cable-260.png)并截图。复验命令与报告见下文。
+单测覆盖同级 64A、1024A、多电源、电压保护和极值记账。实机 T1 检查注册和创造栏，T33 检查无线高电流，T34 检查 40 个旧 ID 重进，T35 检查 NEI，T36 检查染色隔离。T37 在临时世界为真实 AE2 控制器扩容，检查单次 2³² EU 补电的实收、扣电与结余，随后恢复容量。T38 打开[无线管理界面](docs/images/wireless-gui.png)并截图。复验命令与报告见下文。
 
 ## 第二期：GT 线缆宿主（Issue #2）
 
@@ -34,7 +34,7 @@ IV、LuV、ZPM、UV、UHV、UEV、UIV、UMV 各保留一根正式线缆。每档
 
 验收范围以此实例的 ME 线缆实际可用部件为准：AE2 配置中 `IndustrialCraft2=OFF`，且未安装 PneumaticCraft，因此没有独立的 IC2 EU 隧道和气压隧道。其他整合包手动启用这两种可选集成时，未实现相应的专用端口层。
 
-复验：从项目根目录执行 `./gradlew.bat test reobfJar`，再执行 `powershell -ExecutionPolicy Bypass -File scripts/run_fieldtest.ps1`。后者使用独立 Prism 测试实例和临时存档，自动退出并重进。以[最新实机报告](logs/latest-fieldtest-result.txt)为准：T14–T16 枚举部件并检查联网、重进及拆卸；T17–T26 覆盖操作台、烧毁、互斥、权限、端口、界面、面板和红石。另见[部件实拍](logs/screenshots/ae-parts-40.png)与[合成终端](logs/screenshots/ae-parts-80.png)。
+复验：从项目根目录执行 `./gradlew.bat test reobfJar`，再执行 `powershell -ExecutionPolicy Bypass -File scripts/run_fieldtest.ps1`。后者使用独立 Prism 测试实例和临时存档，自动退出并重进。以本地最新实机报告 `logs/latest-fieldtest-result.txt` 为准：T14–T16 枚举部件并检查联网、重进及拆卸；T17–T26 覆盖操作台、烧毁、互斥、权限、端口、界面、面板和红石。
 
 ---
 
@@ -48,10 +48,10 @@ IV、LuV、ZPM、UV、UHV、UEV、UIV、UMV 各保留一根正式线缆。每档
 
 从项目根目录依次执行 `./gradlew.bat test reobfJar` 和 `powershell -ExecutionPolicy Bypass -File scripts/run_fieldtest.ps1`。自动模式在临时存档测试，退出后重新加载同一存档。手动命令会在当前世界放置测试装置，跳过自动退出重进及后续对照测试。
 
-- [实机报告](logs/latest-fieldtest-result.txt)记录各组断言。T11 的 43 个部件包含 40 个 ME 终端和操作台的 3 个部件。T12 在服务端通过原生合成终端的库存接口操作，T14 在客户端右键打开 GUI。T16 由原生合成容器完成合成。
+- 本地实机报告 `logs/latest-fieldtest-result.txt` 记录各组断言。T11 的 43 个部件包含 40 个 ME 终端和操作台的 3 个部件。T12 在服务端通过原生合成终端的库存接口操作，T14 在客户端右键打开 GUI。T16 由原生合成容器完成合成。
 - T17 分别验证整格挖拆、过压及过流烧毁回调的掉落。T7、T8 单独覆盖实际电力触发。T20 验证满频道及恢复。T21、T24 复核重进与安全终端访问控制。
 - T22、T23 各使用五个独立控制器，每组两格线缆和八个终端。预热后取最近 100 个整服 tick 的中位数，并统计重新供电到全部恢复在线的 tick 数。整服时间包含整合包其他模组开销。
-- 实机截图包括[正面](logs/screenshots/parts-40.png)、[合成终端](logs/screenshots/parts-85.png)、[拐角](logs/screenshots/parts-125.png)和[红石灯](logs/screenshots/parts-170.png)。
+- 实机截图保存在本地 `logs/screenshots/`（代表性截图已整理至 `docs/images/`）。
 
 ## 玩家操作
 

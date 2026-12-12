@@ -1,0 +1,23 @@
+name: 功能建议 / Feature Request
+description: 提出新特性、兼容性适配或体验改进建议
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: use_case
+    attributes:
+      label: 使用场景 / Problem or Use Case
+      description: 在什么游戏场景下遇到了痛点或需求？
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望方案 / Proposed Solution
+      description: 你希望模组如何表现？
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: 补充信息 / Additional Context
+      description: 相关多方块、前置模组或设计参考

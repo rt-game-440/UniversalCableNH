@@ -1,11 +1,15 @@
 ﻿param(
-    [string]$PrismRoot = "D:\mc\Prism-GTNH",
+    [string]$PrismRoot = $env:PRISM_ROOT,
     [string]$InstanceName = "GTNH-2.9.0-FieldTest",
     [int]$TimeoutSeconds = 360,
     [switch]$IOReport
 )
 
 $ErrorActionPreference = "Stop"
+
+if ([string]::IsNullOrWhiteSpace($PrismRoot)) {
+    throw "请通过 -PrismRoot 参数或 PRISM_ROOT 环境变量指定 PrismLauncher 根目录。"
+}
 
 $ProjectRoot = (Resolve-Path "$PSScriptRoot\..").Path
 $InstanceDir = Join-Path $PrismRoot "instances\$InstanceName"

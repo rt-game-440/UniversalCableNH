@@ -28,8 +28,8 @@
 
 ## 实机结果
 
-[GTNH 2.9.0 FieldTest 报告](../logs/phase4-fieldtest.txt)：47 通过、0 失败。T45、T46 对真实大型化反的原生配方处理调用进行验证，异色拒绝、同色生产，ME 原料清零，实收 5 份硝酸钠粉和 1000 L 氢气。T47 测试真实控制器仓位方法，不是整台装配线与蒸馏塔的生产测试。T48 通过 GT getDrops 和重新放置核对库存，不是所有采掘工具的掉落实验。
+GTNH 2.9.0 本地 FieldTest 报告（`logs/phase4-fieldtest.txt`，未纳入仓库追踪）：47 通过、0 失败。T45、T46 对真实大型化反的原生配方处理调用进行验证，异色拒绝、同色生产，ME 原料清零，实收 5 份硝酸钠粉和 1000 L 氢气。T47 测试真实控制器仓位方法，不是整台装配线与蒸馏塔的生产测试。T48 通过 GT getDrops 和重新放置核对库存，不是所有采掘工具的掉落实验。
 
-[主面板](../logs/screenshots/cable-300.png) · [物品输入](../logs/screenshots/cable-326.png) · [流体输入](../logs/screenshots/cable-358.png) · [物品输出](../logs/screenshots/cable-390.png) · [流体输出](../logs/screenshots/cable-422.png)
+[主面板](images/universal-io-hatch.png)（其余子面板截图随本地 FieldTest 生成于 `logs/screenshots/`）
 
 规范：5 条建议，主要风险是角色编号与存档耦合。需求：5 组发现，主要剩余风险是装配线双义末端和第三方自定义结构。
