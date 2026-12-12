@@ -6,6 +6,8 @@
 
 支持条件由 AE2 的 `IPartItem` 和 `BusSupport.CABLE` 决定，不再使用首批白名单。线缆中心仍为 GT，不接受第二根中心线或伪装板，不迁移旧方块存档。GTNH-2.9.0-FieldTest（GT 5.09.54.265 / AE2 rv3-beta-1095）中有 37 种可装侧件，线缆锚无节点，另外 36 个节点中 29 个需要频道。整组只占上游 1 个频道。普通 GT 电缆可以接到 GT P2P 端口，但不会接通该面的宿主主干。
 
+供电：AE2 控制器、能源接收器等受电方块的吞吐只受电源和线缆规格限制。给相邻 AE 线缆上的 GT P2P 输入端供电时沿用电源电压（同原版 GT 线缆），输出端接低压机器会过压；经无线收发器中继后，电源电压视为线缆规格电压。实机 T27、T28 覆盖这两项。
+
 验收范围以此实例的 ME 线缆实际可用部件为准：AE2 配置中 `IndustrialCraft2=OFF`，且未安装 PneumaticCraft，因此没有独立的 IC2 EU 隧道和气压隧道。其他整合包手动启用这两种可选集成时，未实现相应的专用端口层。
 
 复验：从项目根目录执行 `./gradlew.bat test reobfJar`，再执行 `powershell -ExecutionPolicy Bypass -File scripts/run_fieldtest.ps1`。后者使用独立 Prism 测试实例和临时存档，自动退出并重进。以[最新实机报告](logs/latest-fieldtest-result.txt)为准：T14–T16 枚举部件并检查联网、重进及拆卸；T17–T26 覆盖操作台、烧毁、互斥、权限、端口、界面、面板和红石。另见[部件实拍](logs/screenshots/ae-parts-40.png)与[合成终端](logs/screenshots/ae-parts-80.png)。

@@ -8,6 +8,9 @@ import com.gtnh.universalcable.UniversalConfig;
 import com.gtnh.universalcable.cable.MTEUniversalCable;
 import com.gtnh.universalcable.tile.TileEntityWirelessTransceiver;
 
+import appeng.api.networking.energy.IAEPowerStorage;
+import appeng.api.parts.IPartHost;
+import appeng.parts.p2p.IPartGT5Power;
 import cofh.api.energy.IEnergyReceiver;
 import gregtech.api.GregTechAPI;
 import gregtech.api.graphs.GenerateNodeMap;
@@ -66,6 +69,16 @@ public final class WorldEndpointAdapters {
             return null;
         }
 
+        // 1.5 AE2 供电方块（控制器、能源接收器等）：必须先于下面的通用分支，否则会被限制在 32V 1A
+        if (neighbor instanceof IAEPowerStorage && neighbor instanceof IEnergyConnected ae) {
+            return ae.inputEnergyFrom(intoSide, false) ? new AEPowerEndpoint(neighbor, ae, intoSide) : null;
+        }
+
+        // 1.6 相邻 AE 线缆上面向本线缆的 GT P2P 输入端
+        if (neighbor instanceof IPartHost host && host.getPart(intoSide) instanceof IPartGT5Power port) {
+            return port.inputEnergy() ? new GTPortEndpoint(neighbor, host, port, intoSide) : null;
+        }
+
         // 2. GT 原生线缆或其他纯 IEnergyConnected
         if (neighbor instanceof IEnergyConnected energyConnected) {
             if (energyConnected.inputEnergyFrom(intoSide, false)) {
@@ -74,7 +87,7 @@ public final class WorldEndpointAdapters {
             return null;
         }
 
-        // 3. IC2 IEnergySink（含 AE2 Energy Acceptor / Controller）
+        // 3. IC2 IEnergySink
         if (neighbor instanceof IEnergySink sink) {
             if (sink.acceptsEnergyFrom(sourceTe, intoSide)) {
                 return new IC2SinkEndpoint(neighbor, sink, intoSide);
@@ -311,6 +324,128 @@ public final class WorldEndpointAdapters {
         @Override
         public long injectEnergy(long voltage, long amperage) {
             return container.injectEnergyUnits(side, voltage, amperage);
+        }
+    }
+
+    /**
+     * AE2 供电方块不挑电压，也不提供安全电压/需求量接口。按 1V × N A 送入，AE2 会一次算出能装下多少，
+     * 因此吞吐只受电源和线缆限制；若按高压整包送，剩余容量不足一包时会被整包拒收。
+     */
+    private static final class AEPowerEndpoint implements IEnergyEndpoint {
+
+        private final TileEntity tile;
+        private final IEnergyConnected connected;
+        private final ForgeDirection side;
+
+        AEPowerEndpoint(TileEntity tile, IEnergyConnected connected, ForgeDirection side) {
+            this.tile = tile;
+            this.connected = connected;
+            this.side = side;
+        }
+
+        @Override
+        public boolean isValid() {
+            return !tile.isInvalid() && tile.getWorldObj() != null && connected.inputEnergyFrom(side, false);
+        }
+
+        @Override
+        public Object getTargetIdentity() {
+            return tile;
+        }
+
+        @Override
+        public boolean needsEnergy() {
+            return true;
+        }
+
+        @Override
+        public long getMaxInputVoltage() {
+            return 1L;
+        }
+
+        @Override
+        public long getMaxInputAmperage() {
+            // GTPowerSink 内部把安培余量转成 int
+            return Integer.MAX_VALUE;
+        }
+
+        @Override
+        public long getDemandedEU() {
+            return Integer.MAX_VALUE;
+        }
+
+        @Override
+        public boolean acceptsPartialVoltage() {
+            return false;
+        }
+
+        @Override
+        public long injectEnergy(long voltage, long amperage) {
+            return connected.injectEnergyUnits(side, voltage, amperage);
+        }
+    }
+
+    /**
+     * GT P2P 输入端相当于线缆的延伸：与原版 GT 线缆一致，电压沿用电源电压透传，吞吐只受电源和线缆限制。
+     * 因此输出端接低于电源电压的机器会过压。
+     */
+    private static final class GTPortEndpoint implements IEnergyEndpoint {
+
+        private final TileEntity tile;
+        private final IPartHost host;
+        private final IPartGT5Power port;
+        private final ForgeDirection side;
+
+        GTPortEndpoint(TileEntity tile, IPartHost host, IPartGT5Power port, ForgeDirection side) {
+            this.tile = tile;
+            this.host = host;
+            this.port = port;
+            this.side = side;
+        }
+
+        @Override
+        public boolean isValid() {
+            return !tile.isInvalid() && tile.getWorldObj() != null && host.getPart(side) == port && port.inputEnergy();
+        }
+
+        @Override
+        public Object getTargetIdentity() {
+            return tile;
+        }
+
+        @Override
+        public boolean needsEnergy() {
+            return true;
+        }
+
+        @Override
+        public long getMaxInputVoltage() {
+            return Long.MAX_VALUE;
+        }
+
+        @Override
+        public long getPacketVoltage(long sourceVoltage) {
+            return sourceVoltage;
+        }
+
+        @Override
+        public long getMaxInputAmperage() {
+            return Integer.MAX_VALUE;
+        }
+
+        @Override
+        public long getDemandedEU() {
+            return Long.MAX_VALUE;
+        }
+
+        @Override
+        public boolean acceptsPartialVoltage() {
+            return false;
+        }
+
+        @Override
+        public long injectEnergy(long voltage, long amperage) {
+            return port.injectEnergyUnits(voltage, amperage);
         }
     }
 

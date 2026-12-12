@@ -40,6 +40,8 @@ import appeng.api.config.Actionable;
 import appeng.api.definitions.IItemDefinition;
 import appeng.api.implementations.ICraftingPatternItem;
 import appeng.api.networking.GridFlags;
+import appeng.api.networking.IGridHost;
+import appeng.api.networking.energy.IAEPowerStorage;
 import appeng.api.networking.security.ISecurityGrid;
 import appeng.api.networking.security.PlayerSource;
 import appeng.api.parts.BusSupport;
@@ -47,6 +49,7 @@ import appeng.api.parts.IPartHost;
 import appeng.api.parts.PartItemStack;
 import appeng.api.parts.SelectedPart;
 import appeng.api.storage.StorageName;
+import appeng.api.util.AEColor;
 import appeng.items.parts.ItemMultiPart;
 import appeng.items.parts.PartType;
 import appeng.me.GridNode;
@@ -369,6 +372,65 @@ final class PartFieldTest {
             && recipe.getOutputs()[0].getItem() == Items.gold_ingot, "编码样板内容错误");
         check(emitter.getReportingValue() == 64 && world.getBlock(x + 2, y, z - 1) == Blocks.lit_redstone_lamp,
             "阈值或灯状态错误");
+    }
+
+    void setupAcceptor() {
+        var blocks = AEApi.instance().definitions().blocks();
+        place(0, UniversalCables.stack(CableTier.IV, CableSize.X1, 1));
+        place(1, blocks.energyAcceptor().maybeStack(1).get());
+        place(2, blocks.energyCellDense().maybeStack(1).get());
+        cable(0).connect(EAST);
+    }
+
+    String verifyAcceptor() {
+        // 能源接收器自带 8000 AE 缓存且先于能源元件收电，两处要合计
+        var acceptor = (IAEPowerStorage) world.getTileEntity(x + 1, y, z);
+        var cell = (IAEPowerStorage) world.getTileEntity(x + 2, y, z);
+        double acceptorBefore = acceptor.getAECurrentPower(), cellBefore = cell.getAECurrentPower();
+        long amps = ((IGregTechTileEntity) world.getTileEntity(x, y, z)).injectEnergyUnits(UNKNOWN, 8192, 1);
+        double toAcceptor = acceptor.getAECurrentPower() - acceptorBefore;
+        double toCell = cell.getAECurrentPower() - cellBefore;
+        boolean sameGrid = ((IGridHost) acceptor).getGridNode(UNKNOWN).getGrid()
+            == ((IGridHost) cell).getGridNode(UNKNOWN).getGrid();
+        String detail = "实收=" + amps + "A 接收器 +" + toAcceptor + " 元件 +" + toCell + " AE 同网=" + sameGrid;
+        // 1 EU = 2 AE；旧的 32V 1A 兜底只能收到 64 AE
+        check(amps == 1 && toAcceptor + toCell > 16_000, "AE 供电 " + detail);
+        return "IV 1A 单次注入，" + detail;
+    }
+
+    // 万用线缆(0) -> AE 线缆(1) 上的 GT P2P 输入端 ~ AE 线缆(2) 上的输出端 -> IV 打粉机
+    void setupRemotePort() {
+        var defs = AEApi.instance().definitions();
+        place(0, UniversalCables.stack(CableTier.IV, CableSize.X4, 1));
+        var wire = defs.parts().cableGlass().stack(AEColor.Transparent, 1);
+        place(1, wire);
+        place(2, wire);
+        FieldTestRunner.placeGTOrAEBlock(world, player,
+            defs.blocks().creativeEnergyController().maybeStack(1).get(), x + 2, y, z - 1, null);
+        mount(1, WEST, defs.parts().p2PTunnelME());
+        mount(2, SOUTH, defs.parts().p2PTunnelME());
+        FieldTestRunner.placeGTOrAEBlock(world, player, ItemList.Machine_IV_Macerator.get(1L), x + 2, y, z + 1, EAST);
+        var sink = (IGregTechTileEntity) world.getTileEntity(x + 2, y, z + 1);
+        ((MTEBasicMachine) sink.getMetaTileEntity()).setMainFacing(EAST);
+    }
+
+    void tuneRemotePort() {
+        var type = AEApi.instance().definitions().parts().p2PTunnelGregtech().maybeStack(1).get();
+        var in = ((PartP2PTunnel<?>) host(1).getPart(WEST)).convertToInput(player, type.copy());
+        var out = ((PartP2PTunnel<?>) host(2).getPart(SOUTH)).convertToOutput(player, type.copy(), in.getFrequency());
+        check(out != null && out.isOutput(), "调谐远端 P2P");
+        cable(0).connect(EAST);
+    }
+
+    String verifyRemotePort() {
+        var sink = (IGregTechTileEntity) world.getTileEntity(x + 2, y, z + 1);
+        long before = sink.getStoredEU();
+        long amps = ((IGregTechTileEntity) world.getTileEntity(x, y, z)).injectEnergyUnits(UNKNOWN, 8192, 1);
+        long gained = sink.getStoredEU() - before;
+        // P2P 有少量损耗；旧的 32V 1A 兜底最多送到 32 EU
+        check(amps == 1 && gained > 4_000, "相邻 P2P 实收=" + amps + "A +" + gained + " EU 已接线="
+            + cable(0).isConnectedAtSide(EAST));
+        return "IV 1A 经相邻 GT P2P 到达机器 +" + gained + " EU";
     }
 
     void setupPorts() {

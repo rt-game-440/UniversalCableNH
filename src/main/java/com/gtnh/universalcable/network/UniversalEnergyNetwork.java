@@ -244,7 +244,7 @@ public class UniversalEnergyNetwork {
                         continue;
                     }
 
-                    long delivered = deliverAdaptive(ep, remainingEU);
+                    long delivered = deliverAdaptive(ep, remainingEU, sourceVoltage);
                     if (delivered > 0) {
                         remainingEU -= delivered;
                     }
@@ -286,8 +286,8 @@ public class UniversalEnergyNetwork {
     /**
      * 自适应变压注入单个端点：永远不超过目标的 getMaxInputVoltage()，彻底避免爆炸与电压不匹配。
      */
-    private long deliverAdaptive(IEnergyEndpoint ep, long availableEU) {
-        long targetMaxV = ep.getMaxInputVoltage();
+    private long deliverAdaptive(IEnergyEndpoint ep, long availableEU, long sourceVoltage) {
+        long targetMaxV = ep.getPacketVoltage(sourceVoltage);
         long targetMaxA = ep.getMaxInputAmperage();
         long demandEU = ep.getDemandedEU();
         if (targetMaxV <= 0 || targetMaxA <= 0 || demandEU <= 0) {

@@ -183,12 +183,15 @@ public final class FieldTestRunner {
                 safeRun("T17_SETUP", () -> bench(world).bench());
                 safeRun("T18_SETUP", () -> parts(world).setupDrops());
                 safeRun("T14_PARTS", () -> pass("T14_PARTS", parts(world).setup()));
+                safeRun("T27_SETUP", () -> acceptor(world).setupAcceptor());
+                safeRun("T28_SETUP", () -> remotePort(world).setupRemotePort());
                 counter = 0;
                 waitTicks = 25; // GT 机器 mTickTimer 需超过 20 才开始收电
                 stage = Stage.POWER;
             }
             case POWER -> {
                 if (counter == 0) safeRun("T18_BURN", () -> parts(world).burn());
+                if (counter == 12) safeRun("T28_TUNE", () -> remotePort(world).tuneRemotePort());
                 for (var port : PartFieldTest.Port.values()) {
                     if (counter == port.tuneTick) safeRun("T21_TUNE", () -> ports(world).tune(port));
                 }
@@ -222,6 +225,8 @@ public final class FieldTestRunner {
                     pass("T19_CONFLICT", "覆盖板、部件、连接互斥，邻格反连受阻，失败不扣物品");
                 });
                 safeRun("T15_PART_NETWORK", () -> pass("T15_PART_NETWORK", parts(world).verify(false)));
+                safeRun("T27_AE_POWER", () -> pass("T27_AE_POWER", acceptor(world).verifyAcceptor()));
+                safeRun("T28_REMOTE_P2P", () -> pass("T28_REMOTE_P2P", remotePort(world).verifyRemotePort()));
                 safeRun("T13_SETUP", () -> checkT13Asleep(world));
                 safeRun("T3_GT_WIRE_CUTTER", () -> runT3WireCutter(world));
                 safeRun("T5_AE2_SINGLE_CHANNEL", () -> verifyT5Wired(world));
@@ -315,6 +320,14 @@ public final class FieldTestRunner {
 
     private PartFieldTest bench(WorldServer world) {
         return new PartFieldTest(world, ox, oy + 12, oz - 8);
+    }
+
+    private PartFieldTest acceptor(WorldServer world) {
+        return new PartFieldTest(world, ox, oy + 12, oz + 16);
+    }
+
+    private PartFieldTest remotePort(WorldServer world) {
+        return new PartFieldTest(world, ox, oy + 12, oz - 16);
     }
 
     private PartFieldTest parts(WorldServer world) {

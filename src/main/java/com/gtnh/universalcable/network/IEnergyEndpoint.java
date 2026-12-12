@@ -28,6 +28,13 @@ public interface IEnergyEndpoint {
     long getMaxInputVoltage();
 
     /**
+     * 网络给该端点打包时用的单包电压。默认按目标的安全电压变压；中继类端点（GT P2P）改为沿用电源电压。
+     */
+    default long getPacketVoltage(long sourceVoltage) {
+        return getMaxInputVoltage();
+    }
+
+    /**
      * 接收端单 tick 最多可接受的安培数。
      */
     long getMaxInputAmperage();
