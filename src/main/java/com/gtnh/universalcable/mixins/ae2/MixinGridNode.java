@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import com.gtnh.universalcable.ae2.IGridConnectionAccessor;
 import com.gtnh.universalcable.ae2.IUniversalChannelNode;
 
-import appeng.api.networking.IGridHost;
+import appeng.api.networking.IGridBlock;
 import appeng.me.GridNode;
 
 /**
@@ -22,11 +22,11 @@ public abstract class MixinGridNode {
     private int usedChannels;
 
     @Shadow
-    public abstract IGridHost getMachine();
+    public abstract IGridBlock getGridBlock();
 
     @Inject(method = "propagateChannelsUpwards", at = @At("HEAD"), cancellable = true)
     private void uc$capUniversalUpwardChannels(boolean consumesChannel, CallbackInfoReturnable<Integer> cir) {
-        if (!(this.getMachine() instanceof IUniversalChannelNode)) {
+        if (!(this.getGridBlock() instanceof IUniversalChannelNode)) {
             return;
         }
         // 万用线缆节点向上游汇报的频道数恒为 0 或 1（读取本轮实时 usedChannels，而非上一轮 lastUsedChannels）

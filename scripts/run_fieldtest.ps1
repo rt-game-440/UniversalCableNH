@@ -31,6 +31,21 @@ Write-Host "[FieldTest] Deploying $($Jar.Name) -> $ModsDir"
 Get-ChildItem $ModsDir -Filter "gtnhuniversalcable-*.jar" | Remove-Item -Force
 Copy-Item $Jar.FullName (Join-Path $ModsDir $Jar.Name) -Force
 
+# 1.5 已运行的 PrismLauncher 会缓存 instance.cfg，--launch 会转交给它而忽略注入的 JVM 参数，必须先关闭
+$RunningGame = Get-CimInstance Win32_Process -Filter "Name='java.exe' or Name='javaw.exe'" |
+    Where-Object { $_.CommandLine -match [regex]::Escape("instances/$InstanceName") }
+if ($RunningGame) {
+    throw "实例 $InstanceName 的游戏进程仍在运行（PID $($RunningGame.ProcessId -join ',')），请先关闭游戏。"
+}
+$RunningPrism = Get-Process -Name "prismlauncher" -ErrorAction SilentlyContinue
+if ($RunningPrism) {
+    Write-Host "[FieldTest] Closing running PrismLauncher (PID $($RunningPrism.Id -join ',')) so it re-reads instance.cfg"
+    $RunningPrism | ForEach-Object { $_.CloseMainWindow() | Out-Null }
+    $RunningPrism | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
+    Get-Process -Name "prismlauncher" -ErrorAction SilentlyContinue | Stop-Process -Force
+    Start-Sleep -Seconds 1
+}
+
 # 2. 备份并临时注入 autotest JVM 参数
 $OriginalCfgBytes = [IO.File]::ReadAllBytes($InstanceCfg)
 $OriginalCfgContent = Get-Content $InstanceCfg -Raw -Encoding UTF8

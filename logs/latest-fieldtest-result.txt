@@ -1,25 +1,10 @@
-[PASS] T1_REG_AND_RECIPES : 8档40规格线缆 + 8档无线收发器 + 绑定器已注册；GT组装机实测命中 49 条配方
-[PASS] T2_ZERO_TICK_PERF : 真实放置 500 根万用线缆，tickingTE=0，100次注入平均 0.0417 ms/tick
-[PASS] T3_CUTTER_MANUAL_CONN : 默认不自动乱连，剪线钳切换双向连接/断开均精确生效
-[PASS] T6_MIXED_TIER_BURNOUT : 真实世界 IV 16x 与 ZPM 1x 相连后 IV 立即过压烧毁(tile.air)，ZPM 存活
-[PASS] T8_OVERVOLTAGE_INPUT : ZPM 131072V 注入 IV 线缆后线缆立即烧毁、返回 0A、下游 LV 真实机器安然无恙
-[PASS] T4_REAL_GT_ADAPTIVE_POWER : IV 8192V 16A 直连 LV~IV 5台真实 GT 机器全部安全通电零爆炸: T1(inV=32,EU=320) T2(inV=128,EU=1280) T3(inV=512,EU=5120) T4(inV=2048,EU=20480) T5(inV=8192,EU=81920) 
-[PASS] T7_BOTTLENECK_OVERCURRENT : IV 1x+16x 混接通入 4A 后 1x 细线真实烧毁(tile.air)，16x 粗线存活
-[PASS] T5_REAL_AE2_SINGLE_CHANNEL_40_DEVICES : 40/40 台真实 ME 接口全部在线，上游 8 频道中继精确占用 2 频道(自身1+线缆1)，线缆入口精确上报 1 频道，统计承载 40 台
-[PASS] T9_REAL_WIRELESS_ONE_TO_MANY : 跨 64 格一对多无线网络：B处 3/3 台 GT 机器全部安全通电 (inV=32,EU=320) (inV=512,EU=5120) (inV=8192,EU=81920) ，C处 40/40 台真实 ME 接口全部在线
-[PASS] T10_WIRELESS_HUB_RECOVERY : 无线 Hub 破坏重建后 AE2 星型网络自动恢复，C处 40/40 台 ME 接口重新全线在线，零鬼影异常
-[PASS] T11_CHANNELS : 40 terminals + 3 parts, relay=2 entry=1 hosted=43
-[PASS] T12_STORAGE : 63/64/63, lamp off/on/off, GT powered
-[PASS] T15_WIRELESS : 40 wireless terminals active
-[PASS] T13_RELOAD : NBT, reconnect, wrench
-[PASS] T14_GUI : crafting terminal opened
-[PASS] T16_CRAFT : log -> planks, input consumed
-[PASS] T17_DROPS : break, overvoltage, overcurrent
-[PASS] T18_ENCODE : pattern written
-[PASS] T19_BUSES : gold filtered and transferred, apple retained
-[PASS] T20_CAPACITY : 8/8 offline, 7/8 restored
-[PASS] T24_SECURITY : owner mount and reload, guest install/wrench denied
-[PASS] T21_REJOIN : save reopened, inventory, pattern, filter, upgrade and threshold restored
-[PASS] T22_UNIVERSAL : 40 online, whole server median 3.255 ms/tick, reconnect 32 ticks
-[PASS] T23_NATIVE : 40 online, whole server median 3.147 ms/tick, reconnect 32 ticks
-=== SUMMARY: 24 PASSED, 0 FAILED (TOTAL 24) ===
+[PASS] T1_GT_REGISTRATION : 40 种万用线缆均为 MTECable（ID 32100..32139，物品 gt.blockmachines，示例名「4x IV 万用超导线缆」），组装机配方 49 条
+[PASS] T2_GT_IDENTITY : 放置后方块为 GT BlockMachines、TE 为 BaseMetaPipeEntity、MTE 为 MTECable，挖掘工具 cutter；AE2 可见节点，相邻原版 GT 超导线不受影响
+[PASS] T4_GT_NATIVE_POWER : IV 8192V 经万用线缆→原版 GT 超导线→万用线缆，3/3 台 IV 机器通电，线缆无损: (-896,EU=163840) (-894,EU=163840) (-892,EU=163840) 
+[PASS] T3_GT_WIRE_CUTTER : 真实铁剪线钳经玩家右键链路由 GT 原生处理：连接与断开均双向生效
+[PASS] T5_AE2_SINGLE_CHANNEL : online=40/40, relayUsed=2(期望 2), entryUsed=1(期望 1), hosted=40(期望 40)
+[PASS] T9_WIRELESS_ONE_TO_MANY : 跨 64 格无线：3/3 台 GT 机器通电 (inV=32,EU=640) (inV=512,EU=10240) (inV=8192,EU=163840) ，经万用线缆挂载的 40/40 台 ME 接口在线
+[PASS] T10_WIRELESS_HUB_RECOVERY : Hub 拆除重建后 40/40 台 ME 接口恢复在线
+[PASS] T12_SCREENSHOT : 已截取手持剪线钳瞄准万用线缆的画面（GT 九宫格框与 WAILA）
+[PASS] T11_REJOIN : 重进存档后线缆、连接面与 ME 网络保持：cable=true, connections=true, online=40/40, relayUsed=2
+=== SUMMARY: 9 PASSED, 0 FAILED (TOTAL 9) ===

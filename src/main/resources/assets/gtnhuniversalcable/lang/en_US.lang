@@ -1,52 +1,11 @@
 itemGroup.gtnhuniversalcable=Universal Cable NH
 
-tile.universal_cable_iv.1x.name=1x IV Universal Superconductor Cable
-tile.universal_cable_iv.2x.name=2x IV Universal Superconductor Cable
-tile.universal_cable_iv.4x.name=4x IV Universal Superconductor Cable
-tile.universal_cable_iv.8x.name=8x IV Universal Superconductor Cable
-tile.universal_cable_iv.16x.name=16x IV Universal Superconductor Cable
-
-tile.universal_cable_luv.1x.name=1x LuV Universal Superconductor Cable
-tile.universal_cable_luv.2x.name=2x LuV Universal Superconductor Cable
-tile.universal_cable_luv.4x.name=4x LuV Universal Superconductor Cable
-tile.universal_cable_luv.8x.name=8x LuV Universal Superconductor Cable
-tile.universal_cable_luv.16x.name=16x LuV Universal Superconductor Cable
-
-tile.universal_cable_zpm.1x.name=1x ZPM Universal Superconductor Cable
-tile.universal_cable_zpm.2x.name=2x ZPM Universal Superconductor Cable
-tile.universal_cable_zpm.4x.name=4x ZPM Universal Superconductor Cable
-tile.universal_cable_zpm.8x.name=8x ZPM Universal Superconductor Cable
-tile.universal_cable_zpm.16x.name=16x ZPM Universal Superconductor Cable
-
-tile.universal_cable_uv.1x.name=1x UV Universal Superconductor Cable
-tile.universal_cable_uv.2x.name=2x UV Universal Superconductor Cable
-tile.universal_cable_uv.4x.name=4x UV Universal Superconductor Cable
-tile.universal_cable_uv.8x.name=8x UV Universal Superconductor Cable
-tile.universal_cable_uv.16x.name=16x UV Universal Superconductor Cable
-
-tile.universal_cable_uhv.1x.name=1x UHV Universal Superconductor Cable
-tile.universal_cable_uhv.2x.name=2x UHV Universal Superconductor Cable
-tile.universal_cable_uhv.4x.name=4x UHV Universal Superconductor Cable
-tile.universal_cable_uhv.8x.name=8x UHV Universal Superconductor Cable
-tile.universal_cable_uhv.16x.name=16x UHV Universal Superconductor Cable
-
-tile.universal_cable_uev.1x.name=1x UEV Universal Superconductor Cable
-tile.universal_cable_uev.2x.name=2x UEV Universal Superconductor Cable
-tile.universal_cable_uev.4x.name=4x UEV Universal Superconductor Cable
-tile.universal_cable_uev.8x.name=8x UEV Universal Superconductor Cable
-tile.universal_cable_uev.16x.name=16x UEV Universal Superconductor Cable
-
-tile.universal_cable_uiv.1x.name=1x UIV Universal Superconductor Cable
-tile.universal_cable_uiv.2x.name=2x UIV Universal Superconductor Cable
-tile.universal_cable_uiv.4x.name=4x UIV Universal Superconductor Cable
-tile.universal_cable_uiv.8x.name=8x UIV Universal Superconductor Cable
-tile.universal_cable_uiv.16x.name=16x UIV Universal Superconductor Cable
-
-tile.universal_cable_umv.1x.name=1x UMV Universal Superconductor Cable
-tile.universal_cable_umv.2x.name=2x UMV Universal Superconductor Cable
-tile.universal_cable_umv.4x.name=4x UMV Universal Superconductor Cable
-tile.universal_cable_umv.8x.name=8x UMV Universal Superconductor Cable
-tile.universal_cable_umv.16x.name=16x UMV Universal Superconductor Cable
+# Wired universal cables (GT MetaTileEntity, IV ~ UMV, 1x ~ 16x)
+gtnhuniversalcable.cable.name=%2$s %1$s Universal Superconductor Cable
+gtnhuniversalcable.cable.desc.me=Carries GT power and an AE2 ME network (sides set with a Wire Cutter)
+gtnhuniversalcable.waila.me.online=ME: online, hosting %d devices
+gtnhuniversalcable.waila.me.offline=ME: offline (hosting %d devices)
+gtnhuniversalcable.cable.desc.channel=Connected universal cables use 1 upstream channel for any number of ME devices
 
 tile.wireless_universal_transceiver.iv.name=IV Wireless Universal Transceiver
 tile.wireless_universal_transceiver.luv.name=LuV Wireless Universal Transceiver
@@ -70,11 +29,7 @@ tooltip.gtnhuniversalcable.wireless_desc=Cross-dimensional GTEU + AE2 wireless l
 tooltip.gtnhuniversalcable.linker_usage=Sneak+RClick transceiver to copy channel, RClick to bind
 tooltip.gtnhuniversalcable.linker_bound=Stored Channel: %s
 
-waila.gtnhuniversalcable.spec=Spec: %s %s (Max %s EU/p)
 waila.gtnhuniversalcable.throughput=Throughput: %s / %s EU/t
 waila.gtnhuniversalcable.ae_status=AE2: 1 channel used (%d devices hosted)
 waila.gtnhuniversalcable.wireless_channel=Wireless Channel: %s [%s]
 waila.gtnhuniversalcable.wireless_nodes=Online Nodes: %d
-uc.part.disconnect=Disconnect this face with a wire cutter first.
-uc.part.occupied=Remove the ME part on this face first.
-uc.part.unsupported=This ME part cannot be mounted on a universal cable.

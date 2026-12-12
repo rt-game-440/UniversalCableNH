@@ -9,7 +9,6 @@ import net.minecraftforge.client.event.GuiOpenEvent;
 
 import com.gtnh.universalcable.UniversalCableMod;
 import com.gtnh.universalcable.test.FieldTestRunner;
-import com.gtnh.universalcable.test.PartFieldTest;
 
 import cpw.mods.fml.client.FMLClientHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -65,48 +64,34 @@ public final class ClientAutoTestTrigger {
     @SubscribeEvent
     public void onRender(TickEvent.RenderTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !FieldTestRunner.AUTO_TEST_ENABLED) return;
-        int[] pos = PartFieldTest.camera;
-        if (pos == null) return;
+        if (FieldTestRunner.camera == null || FieldTestRunner.screenshotsDone) return;
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.theWorld == null || mc.thePlayer == null) return;
         if (captureFrame()) {
             java.io.File root = new java.io.File(System.getProperty("gtnhuniversalcable.autotest.report")).getParentFile();
-            net.minecraft.util.ScreenShotHelper.saveScreenshot(root, "parts-" + cameraTicks + ".png",
+            net.minecraft.util.ScreenShotHelper.saveScreenshot(root, "cable-" + cameraTicks + ".png",
                 mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
             cameraTicks++;
         }
     }
 
+    /** 第 40 帧：正视万用线缆中心；第 80 帧：视线下移到线缆东侧（原版 GT 超导线方向）。 */
     private boolean captureFrame() {
-        return cameraTicks == 40 || cameraTicks == 85 || cameraTicks == 125 || cameraTicks == 170;
+        return cameraTicks == 40 || cameraTicks == 80;
     }
 
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent event) {
-        if (!FieldTestRunner.AUTO_TEST_ENABLED || shutdownRequested) {
+        if (!FieldTestRunner.AUTO_TEST_ENABLED || shutdownRequested || event.phase != TickEvent.Phase.END) {
             return;
         }
-        int[] pos = PartFieldTest.camera;
-        if (event.phase == TickEvent.Phase.END && pos != null) {
-            Minecraft mc = Minecraft.getMinecraft();
-            if (!captureFrame()) cameraTicks++;
-            if (cameraTicks == 55 && mc.thePlayer != null) {
-                mc.playerController.onPlayerRightClick(mc.thePlayer, mc.theWorld, null, pos[0], pos[1], pos[2], 3,
-                    net.minecraft.util.Vec3.createVectorHelper(pos[0] + 0.5, pos[1] + 0.5, pos[2] + 1));
-            }
-            if (mc.currentScreen != null && mc.currentScreen.getClass().getSimpleName().contains("CraftingTerm"))
-                PartFieldTest.opened = true;
-            if (cameraTicks == 95 && mc.thePlayer != null) mc.thePlayer.closeScreen();
-        }
-        if (event.phase != TickEvent.Phase.END) return;
         Minecraft client = Minecraft.getMinecraft();
-        if (FieldTestRunner.INSTANCE.rejoined && pos != null && !PartFieldTest.clientRestored && client.theWorld != null) {
-            if (client.theWorld.getTileEntity(pos[0], pos[1], pos[2])
-                instanceof com.gtnh.universalcable.tile.TileEntityUniversalCable host) {
-                PartFieldTest.clientRestored = host.getPart(net.minecraftforge.common.util.ForgeDirection.SOUTH)
-                    instanceof appeng.parts.reporting.PartCraftingTerminal
-                    && host.getPart(net.minecraftforge.common.util.ForgeDirection.EAST) instanceof appeng.parts.misc.PartStorageBus
-                    && host.getPart(net.minecraftforge.common.util.ForgeDirection.NORTH) instanceof appeng.parts.automation.PartLevelEmitter;
+        if (FieldTestRunner.camera != null && !FieldTestRunner.screenshotsDone && client.thePlayer != null) {
+            if (!captureFrame()) cameraTicks++;
+            if (cameraTicks == 60) client.thePlayer.rotationYaw = 200F;
+            if (cameraTicks >= 90) {
+                cameraTicks = 0;
+                FieldTestRunner.screenshotsDone = true;
             }
         }
         if (FieldTestRunner.INSTANCE.requestRejoin) {

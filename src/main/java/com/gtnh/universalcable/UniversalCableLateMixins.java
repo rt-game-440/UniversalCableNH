@@ -1,7 +1,6 @@
 package com.gtnh.universalcable;
 
-import java.util.Arrays;
-import java.util.Collections;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -18,13 +17,13 @@ public class UniversalCableLateMixins implements ILateMixinLoader {
 
     @Override
     public List<String> getMixins(Set<String> loadedMods) {
+        List<String> mixins = new ArrayList<>();
         if (loadedMods.contains("appliedenergistics2")) {
-            return Arrays.asList(
-                "ae2.MixinPartPlacement",
-                "ae2.MixinPathingCalculation",
-                "ae2.MixinGridNode",
-                "ae2.MixinGridConnection");
+            mixins.add("ae2.MixinPathingCalculation");
+            mixins.add("ae2.MixinGridNode");
+            mixins.add("ae2.MixinGridConnection");
+            if (loadedMods.contains("gregtech")) mixins.add("gt.MixinBaseMetaPipeEntity");
         }
-        return Collections.emptyList();
+        return mixins;
     }
 }

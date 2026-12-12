@@ -13,6 +13,7 @@ import java.util.UUID;
 
 import net.minecraft.block.Block;
 import net.minecraft.command.ICommandSender;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
@@ -26,10 +27,11 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtnh.universalcable.CommonProxy;
 import com.gtnh.universalcable.UniversalCableMod;
-import com.gtnh.universalcable.network.CableNetworkManager;
+import com.gtnh.universalcable.UniversalConfig;
+import com.gtnh.universalcable.cable.MTEUniversalCable;
+import com.gtnh.universalcable.cable.UniversalCables;
 import com.gtnh.universalcable.network.CableSize;
 import com.gtnh.universalcable.network.CableTier;
-import com.gtnh.universalcable.tile.TileEntityUniversalCable;
 import com.gtnh.universalcable.tile.TileEntityWirelessTransceiver;
 
 import appeng.api.AEApi;
@@ -38,74 +40,71 @@ import appeng.api.networking.IGridNode;
 import appeng.me.GridNode;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
+import gregtech.api.GregTechAPI;
 import gregtech.api.enums.ItemList;
+import gregtech.api.enums.Materials;
+import gregtech.api.enums.OrePrefixes;
+import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IBasicEnergyContainer;
+import gregtech.api.interfaces.tileentity.IEnergyConnected;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.metatileentity.BaseMetaPipeEntity;
+import gregtech.api.metatileentity.implementations.MTECable;
 import gregtech.api.recipe.RecipeMaps;
+import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.GTRecipe;
 
 /**
- * 真实 GTNH 2.9.x 游戏世界内自动化集成测试引擎（10 项严苛全覆盖）。
+ * 真实 GTNH 世界内的集成测试：验证万用线缆就是 GT 线缆，并在其上叠加 AE2 单频道与无线功能。
  */
 public final class FieldTestRunner {
 
     public static final FieldTestRunner INSTANCE = new FieldTestRunner();
     public static final boolean AUTO_TEST_ENABLED = Boolean.getBoolean("gtnhuniversalcable.autotest");
 
+    /** 客户端截图目标：手持剪线钳看向的万用线缆坐标；截图完成后由客户端置 {@link #screenshotsDone}。 */
+    public static volatile int[] camera;
+    public static volatile boolean screenshotsDone;
+
     private enum Stage {
         IDLE,
         WAIT_WORLD_READY,
-        RUN_IMMEDIATE_AND_SETUP_GT,
-        WAIT_GT_WARMUP,
-        VERIFY_GT_TESTS,
-        SETUP_AE2_WIRED_TEST,
-        WAIT_AE2_WIRED,
-        VERIFY_AE2_WIRED,
-        SETUP_WIRELESS_TEST,
-        WAIT_WIRELESS,
-        VERIFY_WIRELESS_AND_HUB_RECOVERY,
-        WAIT_HUB_RECOVERY,
-        PARTS,
+        SETUP,
+        POWER,
+        VERIFY_POWER,
+        VERIFY_AE,
+        VERIFY_HUB_RECOVERY,
+        SCREENSHOT,
         REOPEN,
+        VERIFY_REJOIN,
         FINALIZE
     }
 
-    private PartFieldTest parts;
-    private int partStep;
-    private int reconnectTick;
-    private double medianMs;
     public volatile boolean requestRejoin;
     public volatile boolean rejoined;
     private Stage stage = Stage.IDLE;
-    private int waitTicks = 0;
+    private int waitTicks;
+    private int counter;
     private ICommandSender notifyTarget;
-    private boolean autoShutdownAfterRun = false;
+    private boolean autoShutdownAfterRun;
     private final List<String> reportLines = new ArrayList<>();
-    private int passedCount = 0;
-    private int failedCount = 0;
-    private volatile boolean finished = false;
+    private int passedCount;
+    private int failedCount;
+    private volatile boolean finished;
 
     private int ox, oy, oz;
 
-    // T4 & T7 跨 tick 状态（让真实 GT 机器完成首次 tick 激活 mActiveEUInputs）
-    private int[] t4EntryPos;
-    private int t4PowerTicks = 0;
-    private int t9PowerTicks = 0;
-    private final List<int[]> t4MachineCoords = new ArrayList<>();
-    private int[] t7ThinPos;
-    private int[] t7ThickPos;
+    private int[] powerEntry;
+    private final List<int[]> powerMachines = new ArrayList<>();
+    private int[] powerGtWire;
 
-    // T5 AE2 有线状态
-    private final List<int[]> ae2WiredInterfaces = new ArrayList<>();
-    private int[] ae2UpstreamRelayPos;
-    private int[] ae2CableEntryPos;
+    private final List<int[]> wiredInterfaces = new ArrayList<>();
+    private int[] wiredRelay;
+    private int[] wiredEntry;
 
-    // T9 & T10 无线状态
-    private final List<int[]> wirelessAeInterfaces = new ArrayList<>();
-    private final List<int[]> wirelessGtMachines = new ArrayList<>();
-    private int[] wirelessHubPos;
-    private int[] wirelessNodeBPos;
-    private int[] wirelessNodeCPos;
+    private final List<int[]> wirelessInterfaces = new ArrayList<>();
+    private final List<int[]> wirelessMachines = new ArrayList<>();
+    private int[] wirelessHub, wirelessNodeB, wirelessNodeC;
     private UUID wirelessChannelId;
 
     private FieldTestRunner() {}
@@ -116,144 +115,113 @@ public final class FieldTestRunner {
 
     public void startAutoTest() {
         if (stage != Stage.IDLE) return;
-        this.notifyTarget = null;
-        this.autoShutdownAfterRun = true;
-        this.finished = false;
-        this.reportLines.clear();
-        this.passedCount = 0;
-        this.failedCount = 0;
-        this.stage = Stage.WAIT_WORLD_READY;
-        this.waitTicks = 40;
-        this.t4PowerTicks = 0;
-        this.t9PowerTicks = 0;
+        reset(null, true);
+        stage = Stage.WAIT_WORLD_READY;
+        waitTicks = 40;
         UniversalCableMod.LOG.info("[UC-FieldTest] Scheduled automatic in-world integration test suite.");
     }
 
     public void startManualTest(ICommandSender sender) {
-        this.notifyTarget = sender;
-        this.autoShutdownAfterRun = false;
-        this.finished = false;
-        this.reportLines.clear();
-        this.passedCount = 0;
-        this.failedCount = 0;
-        this.stage = Stage.RUN_IMMEDIATE_AND_SETUP_GT;
-        this.waitTicks = 0;
-        this.t4PowerTicks = 0;
-        this.t9PowerTicks = 0;
-        sendChat("[UC-FieldTest] 开始执行 GTNH 2.9.x 真机集成测试...");
+        reset(sender, false);
+        stage = Stage.SETUP;
+        sendChat("[UC-FieldTest] 开始执行万用线缆实机集成测试...");
+    }
+
+    private void reset(ICommandSender sender, boolean auto) {
+        notifyTarget = sender;
+        autoShutdownAfterRun = auto;
+        finished = false;
+        reportLines.clear();
+        passedCount = failedCount = 0;
+        waitTicks = counter = 0;
+        oy = 0;
+        camera = null;
+        screenshotsDone = false;
     }
 
     @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || stage == Stage.IDLE) {
-            return;
-        }
-
+        if (event.phase != TickEvent.Phase.END || stage == Stage.IDLE) return;
         MinecraftServer server = MinecraftServer.getServer();
-        if (server == null || server.worldServers == null || server.worldServers.length == 0) {
-            return;
-        }
+        if (server == null || server.worldServers == null || server.worldServers.length == 0) return;
         WorldServer world = server.worldServers[0];
         if (world == null) return;
-
         if (waitTicks > 0) {
             waitTicks--;
             return;
         }
 
         switch (stage) {
-            case WAIT_WORLD_READY -> {
-                ChunkCoordinates sp = world.getSpawnPoint();
-                this.ox = sp.posX;
-                this.oy = 120;
-                this.oz = sp.posZ;
-                stage = Stage.RUN_IMMEDIATE_AND_SETUP_GT;
-            }
-            case RUN_IMMEDIATE_AND_SETUP_GT -> {
+            case WAIT_WORLD_READY -> stage = Stage.SETUP;
+            case SETUP -> {
                 if (oy == 0) {
                     ChunkCoordinates sp = world.getSpawnPoint();
-                    this.ox = sp.posX;
-                    this.oy = 120;
-                    this.oz = sp.posZ;
+                    ox = sp.posX;
+                    oy = 120;
+                    oz = sp.posZ;
                 }
-                safeRun("T1_REG_AND_RECIPES", this::runT1RegistrationAndRecipes);
-                safeRun("T2_ZERO_TICK_PERF", () -> runT2ZeroTickAndMegaPlacement(world));
-                safeRun("T3_CUTTER_MANUAL_CONN", () -> runT3CutterManualConnection(world));
-                safeRun("T6_MIXED_TIER_BURNOUT", () -> runT6MixedTierBurnout(world));
-                safeRun("T8_OVERVOLTAGE_INPUT", () -> runT8OvervoltageInputProtection(world));
-                safeRun("T4_SETUP", () -> setupT4RealGTMultiTierAdaptivePower(world));
-                safeRun("T7_SETUP", () -> setupT7BottleneckOvercurrentBurnout(world));
-                waitTicks = 25; // 等待超过 GT BaseMetaTileEntity mTickTimer >= 20 激活周期
-                stage = Stage.WAIT_GT_WARMUP;
+                safeRun("T1_GT_REGISTRATION", this::runT1Registration);
+                safeRun("T2_GT_IDENTITY", () -> runT2Identity(world));
+                safeRun("T3_SETUP", () -> setupT3WireCutter(world));
+                safeRun("T4_SETUP", () -> setupT4Power(world));
+                safeRun("T5_SETUP", () -> setupT5Wired(world));
+                safeRun("T9_SETUP", () -> setupT9Wireless(world));
+                counter = 0;
+                waitTicks = 25; // GT 机器 mTickTimer 需超过 20 才开始收电
+                stage = Stage.POWER;
             }
-            case WAIT_GT_WARMUP -> {
-                // 在真实服务器 tick 中连续给 T4 注入 10 tick 电能
-                TileEntityUniversalCable t4Cable = (TileEntityUniversalCable) world
-                    .getTileEntity(t4EntryPos[0], t4EntryPos[1], t4EntryPos[2]);
-                if (t4Cable != null) {
-                    t4Cable.injectEnergyUnits(ForgeDirection.DOWN, CableTier.IV.maxVoltage, 16L);
-                }
-                t4PowerTicks++;
-                if (t4PowerTicks >= 10) {
-                    stage = Stage.VERIFY_GT_TESTS;
-                }
+            case POWER -> {
+                safeRun("T4_INJECT", () -> inject(world, powerEntry));
+                safeRun("T9_INJECT", () -> inject(world, wirelessHub));
+                if (++counter >= 20) stage = Stage.VERIFY_POWER;
             }
-            case VERIFY_GT_TESTS -> {
-                safeRun("T4_REAL_GT_ADAPTIVE_POWER", () -> verifyT4RealGTMultiTierAdaptivePower(world));
-                safeRun("T7_BOTTLENECK_OVERCURRENT", () -> verifyT7BottleneckOvercurrentBurnout(world));
-                stage = Stage.SETUP_AE2_WIRED_TEST;
-            }
-            case SETUP_AE2_WIRED_TEST -> {
-                safeRun("T5_SETUP", () -> setupT5RealAE2SingleChannel40Devices(world));
-                waitTicks = 60;
-                stage = Stage.WAIT_AE2_WIRED;
-            }
-            case WAIT_AE2_WIRED -> stage = Stage.VERIFY_AE2_WIRED;
-            case VERIFY_AE2_WIRED -> {
-                safeRun("T5_REAL_AE2_SINGLE_CHANNEL_40_DEVICES", () -> verifyT5RealAE2SingleChannel40Devices(world));
-                stage = Stage.SETUP_WIRELESS_TEST;
-            }
-            case SETUP_WIRELESS_TEST -> {
-                safeRun("T9_SETUP", () -> setupT9RealWirelessOneToMany(world));
-                waitTicks = 60;
-                stage = Stage.WAIT_WIRELESS;
-            }
-            case WAIT_WIRELESS -> {
-                safeRun("T9_POWER_INJECT", () -> {
-                    TileEntity hubTe = world.getTileEntity(wirelessHubPos[0], wirelessHubPos[1], wirelessHubPos[2]);
-                    if (hubTe instanceof TileEntityWirelessTransceiver wt) {
-                        wt.injectEnergyUnits(ForgeDirection.DOWN, CableTier.IV.maxVoltage, 16L);
-                    }
-                });
-                t9PowerTicks++;
-                if (t9PowerTicks >= 10) {
-                    stage = Stage.VERIFY_WIRELESS_AND_HUB_RECOVERY;
-                }
-            }
-            case VERIFY_WIRELESS_AND_HUB_RECOVERY -> {
-                safeRun("T9_REAL_WIRELESS_ONE_TO_MANY", () -> verifyT9RealWirelessOneToMany(world));
-                safeRun("T10_SETUP", () -> triggerT10HubDestroyAndRecovery(world));
+            case VERIFY_POWER -> {
+                safeRun("T4_GT_NATIVE_POWER", () -> verifyT4Power(world));
+                safeRun("T3_GT_WIRE_CUTTER", () -> runT3WireCutter(world));
                 waitTicks = 40;
-                stage = Stage.WAIT_HUB_RECOVERY;
+                stage = Stage.VERIFY_AE;
             }
-            case WAIT_HUB_RECOVERY -> {
+            case VERIFY_AE -> {
+                safeRun("T5_AE2_SINGLE_CHANNEL", () -> verifyT5Wired(world));
+                safeRun("T9_WIRELESS_ONE_TO_MANY", () -> verifyT9Wireless(world));
+                safeRun("T10_SETUP", () -> triggerT10HubRebuild(world));
+                waitTicks = 40;
+                stage = Stage.VERIFY_HUB_RECOVERY;
+            }
+            case VERIFY_HUB_RECOVERY -> {
                 safeRun("T10_WIRELESS_HUB_RECOVERY", () -> verifyT10HubRecovery(world));
-                parts = new PartFieldTest(world, ox - 12, oy + 15, oz);
-                partStep = 0;
-                stage = Stage.PARTS;
+                if (AUTO_TEST_ENABLED && !world.playerEntities.isEmpty()) {
+                    safeRun("T12_SETUP", () -> setupScreenshot(world));
+                    counter = 0;
+                    stage = Stage.SCREENSHOT;
+                } else {
+                    stage = Stage.FINALIZE;
+                }
             }
-            case PARTS -> {
-                int step = partStep++;
-                int failures = failedCount;
-                safeRun("T11_PARTS_" + step, () -> runParts(step));
-                if (failedCount != failures || partStep > 19) stage = Stage.FINALIZE;
+            case SCREENSHOT -> {
+                if (screenshotsDone) {
+                    pass("T12_SCREENSHOT", "已截取手持剪线钳瞄准万用线缆的画面（GT 九宫格框与 WAILA）");
+                    camera = null;
+                    if (autoShutdownAfterRun) {
+                        rejoined = false;
+                        requestRejoin = true;
+                        stage = Stage.REOPEN;
+                    } else stage = Stage.FINALIZE;
+                } else if (++counter > 600) {
+                    fail("T12_SCREENSHOT", "客户端 30 秒内未完成截图");
+                    camera = null;
+                    stage = Stage.FINALIZE;
+                }
             }
             case REOPEN -> {
                 if (rejoined) {
-                    parts = new PartFieldTest(world, ox - 12, oy + 15, oz);
-                    stage = Stage.PARTS;
                     waitTicks = 100;
+                    stage = Stage.VERIFY_REJOIN;
                 }
+            }
+            case VERIFY_REJOIN -> {
+                safeRun("T11_REJOIN", () -> verifyT11Rejoin(world));
+                stage = Stage.FINALIZE;
             }
             case FINALIZE -> {
                 finalizeReport();
@@ -264,132 +232,357 @@ public final class FieldTestRunner {
         }
     }
 
-    private void runParts(int step) {
-        waitTicks = 12;
-        switch (step) {
-            case 0 -> {
-                parts.setup();
-                parts.wireless(wirelessNodeCPos, true);
-                waitTicks = 100;
-            }
-            case 1 -> {
-                parts.channels(true);
-                pass("T11_CHANNELS", "40 terminals + 3 parts, relay=2 entry=1 hosted=43");
-                parts.angle(false);
-                parts.conflicts();
-                parts.transfer(63);
-                waitTicks = 45;
-            }
-            case 2 -> {
-                parts.verify(63);
-                parts.angle(true);
-                parts.transfer(1);
-                waitTicks = 45;
-            }
-            case 3 -> {
-                parts.verify(64);
-                parts.transfer(-1);
-            }
-            case 4 -> {
-                parts.verify(63);
-                pass("T12_STORAGE", "63/64/63, lamp off/on/off, GT powered");
-                parts.reload();
-                waitTicks = 60;
-            }
-            case 5 -> {
-                parts.verify(63);
-                parts.disconnect(true);
-                waitTicks = 60;
-            }
-            case 6 -> {
-                parts.channels(false);
-                parts.disconnect(false);
-                waitTicks = 60;
-            }
-            case 7 -> {
-                parts.finish();
-                parts.wireless(wirelessNodeCPos, false);
-                pass("T15_WIRELESS", "40 wireless terminals active");
-                parts.setupBuses();
-                parts.setupSecurity();
-                waitTicks = 120;
-                pass("T13_RELOAD", "NBT, reconnect, wrench");
-                if (AUTO_TEST_ENABLED) {
-                    if (PartFieldTest.opened) pass("T14_GUI", "crafting terminal opened");
-                    else fail("T14_GUI", "terminal GUI missing");
-                }
-            }
-            case 8 -> {
-                safeRun("T16_CRAFT", () -> {
-                    parts.crafting();
-                    pass("T16_CRAFT", "log -> planks, input consumed");
-                });
-                safeRun("T17_DROPS", () -> {
-                    parts.drops();
-                    pass("T17_DROPS", "break, overvoltage, overcurrent");
-                });
-                safeRun("T18_ENCODE", () -> {
-                    parts.encode();
-                    pass("T18_ENCODE", "pattern written");
-                });
-                parts.security(true);
-                parts.checkBuses();
-                pass("T19_BUSES", "gold filtered and transferred, apple retained");
-                parts.fillChannels();
-                waitTicks = 65;
-            }
-            case 9 -> {
-                parts.releaseChannel();
-                waitTicks = 65;
-            }
-            case 10 -> {
-                parts.verifyRestored();
-                pass("T20_CAPACITY", "8/8 offline, 7/8 restored");
-                if (autoShutdownAfterRun) {
-                    PartFieldTest.clientRestored = false;
-                    parts = null;
-                    rejoined = false;
-                    stage = Stage.REOPEN;
-                    requestRejoin = true;
-                } else stage = Stage.FINALIZE;
-            }
-            case 11 -> {
-                parts.verifyRestored();
-                parts.security(false);
-                if (!PartFieldTest.clientRestored) throw new AssertionError("client side parts missing on rejoin");
-                PartFieldTest.camera = null;
-                pass("T24_SECURITY", "owner mount and reload, guest install/wrench denied");
-                pass("T21_REJOIN", "save reopened, inventory, pattern, filter, upgrade and threshold restored");
-            }
-            case 12, 16 -> {
-                parts.benchmarkSetup(step == 16);
-                waitTicks = 160;
-            }
-            case 13, 17 -> {
-                if (parts.benchmarkOnline() != 40) throw new AssertionError("benchmark not online");
-                long[] tickTimes = MinecraftServer.getServer().tickTimeArray.clone();
-                java.util.Arrays.sort(tickTimes);
-                medianMs = tickTimes[50] / 1_000_000.0;
-                parts.benchmarkPower(false);
-                waitTicks = 55;
-            }
-            case 14, 18 -> {
-                if (parts.benchmarkOnline() != 0) throw new AssertionError("benchmark not offline");
-                reconnectTick = MinecraftServer.getServer().getTickCounter();
-                parts.benchmarkPower(true);
-                waitTicks = 0;
-            }
-            case 15, 19 -> {
-                int elapsed = MinecraftServer.getServer().getTickCounter() - reconnectTick;
-                if (parts.benchmarkOnline() == 40) {
-                    pass(step == 15 ? "T22_UNIVERSAL" : "T23_NATIVE",
-                        String.format("40 online, whole server median %.3f ms/tick, reconnect %d ticks", medianMs, elapsed));
-                } else if (elapsed < 120) {
-                    partStep--;
-                    waitTicks = 0;
-                } else throw new AssertionError("reconnect timeout");
+    // ==================== T1：GT MetaTileEntity 注册 ====================
+
+    private void runT1Registration() {
+        int ok = 0;
+        StringBuilder bad = new StringBuilder();
+        for (CableTier tier : CableTier.VALUES) {
+            for (CableSize size : CableSize.VALUES) {
+                IMetaTileEntity mte = GregTechAPI.METATILEENTITIES[UniversalCables.id(tier, size)];
+                if (mte instanceof MTEUniversalCable cable && cable instanceof MTECable && cable.mVoltage == tier.maxVoltage
+                    && cable.mAmperage == size.amperage && cable.mCableLossPerMeter == 0 && cable.mInsulated) ok++;
+                else bad.append(tier.tierName).append('/').append(size.suffix).append(' ');
             }
         }
+        ItemStack sample = UniversalCables.stack(CableTier.IV, CableSize.X4, 1);
+        boolean gtItem = sample.getItem() == net.minecraft.item.Item.getItemFromBlock(GregTechAPI.sBlockMachines);
+
+        int recipes = 0;
+        for (GTRecipe recipe : RecipeMaps.assemblerRecipes.getAllRecipes()) {
+            if (recipe == null || recipe.mOutputs == null) continue;
+            for (ItemStack out : recipe.mOutputs) {
+                if (out == null) continue;
+                if (isUniversalCableStack(out) || out.getItem() == CommonProxy.ITEM_WIRELESS_LINKER
+                    || out.getItem() == net.minecraft.item.Item.getItemFromBlock(CommonProxy.BLOCK_WIRELESS_TRANSCEIVER)) {
+                    recipes++;
+                    break;
+                }
+            }
+        }
+        String name = sample.getDisplayName();
+        if (ok == UniversalCables.COUNT && gtItem && recipes >= 49) {
+            pass("T1_GT_REGISTRATION", String.format(
+                "40 种万用线缆均为 MTECable（ID %d..%d，物品 gt.blockmachines，示例名「%s」），组装机配方 %d 条",
+                UniversalConfig.cableMteIdBase, UniversalConfig.cableMteIdBase + UniversalCables.COUNT - 1, name, recipes));
+        } else {
+            fail("T1_GT_REGISTRATION", "ok=" + ok + "/40, gtItem=" + gtItem + ", recipes=" + recipes + ", bad=" + bad);
+        }
+    }
+
+    private static boolean isUniversalCableStack(ItemStack stack) {
+        if (stack.getItem() != net.minecraft.item.Item.getItemFromBlock(GregTechAPI.sBlockMachines)) return false;
+        int id = stack.getItemDamage() - UniversalConfig.cableMteIdBase;
+        return id >= 0 && id < UniversalCables.COUNT;
+    }
+
+    // ==================== T2：放置后就是 GT 线缆 ====================
+
+    private void runT2Identity(WorldServer world) {
+        FakePlayer fp = FakePlayerFactory.getMinecraft(world);
+        int x = ox, y = oy, z = oz - 6;
+        placeGTOrAEBlock(world, fp, UniversalCables.stack(CableTier.IV, CableSize.X4, 1), x, y, z, null);
+        placeGTOrAEBlock(world, fp, GTOreDictUnificator.get(OrePrefixes.wireGt01, Materials.SuperconductorIV, 1L),
+            x + 1, y, z, null);
+
+        TileEntity te = world.getTileEntity(x, y, z);
+        TileEntity plain = world.getTileEntity(x + 1, y, z);
+        Block block = world.getBlock(x, y, z);
+        int meta = world.getBlockMetadata(x, y, z);
+        boolean isGtPipe = te instanceof BaseMetaPipeEntity && te instanceof IGregTechTileEntity base
+            && base.getMetaTileEntity() instanceof MTECable && base.getMetaTileEntity() instanceof MTEUniversalCable;
+        boolean gtBlock = block == GregTechAPI.sBlockMachines;
+        String tool = block.getHarvestTool(meta);
+        boolean aeVisible = te instanceof IGridHost host && host.getGridNode(ForgeDirection.UNKNOWN) != null;
+        boolean plainUntouched = plain instanceof BaseMetaPipeEntity && plain instanceof IGregTechTileEntity p
+            && p.getMetaTileEntity() instanceof MTECable
+            && !(p.getMetaTileEntity() instanceof MTEUniversalCable)
+            && ((IGridHost) plain).getGridNode(ForgeDirection.UNKNOWN) == null;
+        if (isGtPipe && gtBlock && "cutter".equals(tool) && aeVisible && plainUntouched) {
+            pass("T2_GT_IDENTITY", "放置后方块为 GT BlockMachines、TE 为 BaseMetaPipeEntity、MTE 为 MTECable，挖掘工具 cutter；"
+                + "AE2 可见节点，相邻原版 GT 超导线不受影响");
+        } else {
+            fail("T2_GT_IDENTITY", "te=" + te + ", gtBlock=" + gtBlock + ", tool=" + tool + ", aeVisible=" + aeVisible
+                + ", plainUntouched=" + plainUntouched);
+        }
+    }
+
+    // ==================== T3：真实 GT 剪线钳走玩家右键链路 ====================
+
+    private void setupT3WireCutter(WorldServer world) {
+        FakePlayer fp = FakePlayerFactory.getMinecraft(world);
+        int x = ox, y = oy, z = oz - 3;
+        placeGTOrAEBlock(world, fp, UniversalCables.stack(CableTier.IV, CableSize.X4, 1), x, y, z, null);
+        placeGTOrAEBlock(world, fp, UniversalCables.stack(CableTier.IV, CableSize.X4, 1), x + 1, y, z, null);
+    }
+
+    /** 放置数十 tick 后再点击（GT 拒绝 getTimer()<1 的方块交互），且假玩家站在 8 格以内（isUseableByPlayer）。 */
+    private void runT3WireCutter(WorldServer world) {
+        FakePlayer fp = FakePlayerFactory.getMinecraft(world);
+        int x = ox, y = oy, z = oz - 3;
+        fp.setPosition(x + 0.5, y, z + 2.5);
+        MTEUniversalCable a = cable(world, x, y, z), b = cable(world, x + 1, y, z);
+
+        ItemStack cutter = createTestWireCutter();
+        fp.inventory.mainInventory[fp.inventory.currentItem] = cutter;
+        boolean before = a.isConnectedAtSide(ForgeDirection.EAST) || b.isConnectedAtSide(ForgeDirection.WEST);
+        clickWithHeldItem(world, fp, x, y, z, ForgeDirection.EAST);
+        boolean connected = a.isConnectedAtSide(ForgeDirection.EAST) && b.isConnectedAtSide(ForgeDirection.WEST);
+        clickWithHeldItem(world, fp, x, y, z, ForgeDirection.EAST);
+        boolean disconnected = !a.isConnectedAtSide(ForgeDirection.EAST) && !b.isConnectedAtSide(ForgeDirection.WEST);
+        fp.inventory.mainInventory[fp.inventory.currentItem] = null;
+
+        if (!before && connected && disconnected) {
+            pass("T3_GT_WIRE_CUTTER", "真实铁剪线钳经玩家右键链路由 GT 原生处理：连接与断开均双向生效");
+        } else {
+            fail("T3_GT_WIRE_CUTTER", "before=" + before + ", connected=" + connected + ", disconnected=" + disconnected);
+        }
+    }
+
+    private static void clickWithHeldItem(WorldServer world, FakePlayer fp, int x, int y, int z, ForgeDirection side) {
+        ItemStack held = fp.getCurrentEquippedItem();
+        float hx = 0.5F + side.offsetX * 0.5F, hy = 0.5F + side.offsetY * 0.5F, hz = 0.5F + side.offsetZ * 0.5F;
+        fp.theItemInWorldManager.activateBlockOrUseItem(fp, world, held, x, y, z, side.ordinal(), hx, hy, hz);
+    }
+
+    public static ItemStack createTestWireCutter() {
+        try {
+            Class<?> toolClass = Class.forName("gregtech.common.items.MetaGeneratedTool01");
+            Object instance = toolClass.getField("INSTANCE").get(null);
+            java.lang.reflect.Method method = toolClass.getMethod(
+                "getToolWithStats", int.class, int.class, Materials.class, Materials.class, long[].class);
+            ItemStack stack = (ItemStack) method.invoke(
+                instance, gregtech.common.items.IDMetaTool01.WIRECUTTER.ID, 1, Materials.Iron, Materials.Iron, null);
+            if (stack != null) return stack;
+        } catch (Throwable ignored) {}
+        return GregTechAPI.sWireCutterList.iterator().next().toStack();
+    }
+
+    // ==================== T4：GT 原生传电，与原版 GT 超导线混接 ====================
+
+    private void setupT4Power(WorldServer world) {
+        powerMachines.clear();
+        FakePlayer fp = FakePlayerFactory.getMinecraft(world);
+        int x = ox, y = oy, z = oz + 10;
+        // x..x+3 万用线缆，x+4 原版 GT IV 超导线，x+5 万用线缆；x+1、x+3、x+5 顶上各一台 IV 打粉机
+        for (int i = 0; i <= 5; i++) {
+            ItemStack stack = i == 4 ? GTOreDictUnificator.get(OrePrefixes.wireGt04, Materials.SuperconductorIV, 1L)
+                : UniversalCables.stack(CableTier.IV, CableSize.X16, 1);
+            placeGTOrAEBlock(world, fp, stack, x + i, y, z, null);
+        }
+        powerGtWire = new int[] { x + 4, y, z };
+        for (int i = 1; i <= 5; i += 2) {
+            placeGTOrAEBlock(world, fp, ItemList.Machine_IV_Macerator.get(1L), x + i, y + 1, z, ForgeDirection.SOUTH);
+            powerMachines.add(new int[] { x + i, y + 1, z });
+        }
+        for (int i = 0; i <= 5; i++) {
+            var pipe = (gregtech.api.interfaces.metatileentity.IConnectable) ((IGregTechTileEntity) world
+                .getTileEntity(x + i, y, z)).getMetaTileEntity();
+            if (i < 5) pipe.connect(ForgeDirection.EAST);
+            if (i % 2 == 1) pipe.connect(ForgeDirection.UP);
+        }
+        cable(world, x, y, z).connect(ForgeDirection.DOWN);
+        powerEntry = new int[] { x, y, z };
+    }
+
+    private static void inject(WorldServer world, int[] pos) {
+        if (pos != null && world.getTileEntity(pos[0], pos[1], pos[2]) instanceof IEnergyConnected target) {
+            target.injectEnergyUnits(ForgeDirection.DOWN, CableTier.IV.maxVoltage, 4L);
+        }
+    }
+
+    private void verifyT4Power(WorldServer world) {
+        StringBuilder details = new StringBuilder();
+        int powered = 0;
+        for (int[] p : powerMachines) {
+            TileEntity te = world.getTileEntity(p[0], p[1], p[2]);
+            if (te instanceof IBasicEnergyContainer c) {
+                details.append(String.format("(%d,EU=%d) ", p[0], c.getStoredEU()));
+                if (c.getStoredEU() > 0) powered++;
+            } else details.append("(missing) ");
+        }
+        boolean wireAlive = world.getTileEntity(powerGtWire[0], powerGtWire[1], powerGtWire[2]) instanceof BaseMetaPipeEntity;
+        boolean entryAlive = cable(world, powerEntry[0], powerEntry[1], powerEntry[2]) != null;
+        if (powered == powerMachines.size() && wireAlive && entryAlive) {
+            pass("T4_GT_NATIVE_POWER", "IV 8192V 经万用线缆→原版 GT 超导线→万用线缆，3/3 台 IV 机器通电，线缆无损: " + details);
+        } else {
+            fail("T4_GT_NATIVE_POWER", "powered=" + powered + "/3, wireAlive=" + wireAlive + ", entryAlive=" + entryAlive + " " + details);
+        }
+    }
+
+    // ==================== T5：AE2 整条线缆只占 1 个上游频道 ====================
+
+    private void setupT5Wired(WorldServer world) {
+        wiredInterfaces.clear();
+        FakePlayer fp = FakePlayerFactory.getMinecraft(world);
+        int x = ox, y = oy + 5, z = oz + 25;
+        placeGTOrAEBlock(world, fp, AEApi.instance().definitions().blocks().creativeEnergyController().maybeStack(1).orNull(),
+            x, y, z, null);
+        ItemStack iface = AEApi.instance().definitions().blocks().iface().maybeStack(1).orNull();
+        placeGTOrAEBlock(world, fp, iface.copy(), x + 1, y, z, null);
+        wiredRelay = new int[] { x + 1, y, z };
+        wiredEntry = new int[] { x + 2, y, z };
+        buildInterfaceLine(world, fp, x + 2, y, z, wiredInterfaces);
+    }
+
+    /** 从 (x,y,z) 向东铺 10 格万用线缆，每格上下南北各挂 1 台 ME 接口，共 40 台，首格向西接入。 */
+    private static void buildInterfaceLine(WorldServer world, FakePlayer fp, int x, int y, int z, List<int[]> out) {
+        ItemStack iface = AEApi.instance().definitions().blocks().iface().maybeStack(1).orNull();
+        ForgeDirection[] dirs = { ForgeDirection.UP, ForgeDirection.DOWN, ForgeDirection.NORTH, ForgeDirection.SOUTH };
+        for (int i = 0; i < 10; i++) {
+            int cx = x + i;
+            for (ForgeDirection dir : dirs) {
+                placeGTOrAEBlock(world, fp, iface.copy(), cx + dir.offsetX, y + dir.offsetY, z + dir.offsetZ, null);
+                out.add(new int[] { cx + dir.offsetX, y + dir.offsetY, z + dir.offsetZ });
+            }
+            placeGTOrAEBlock(world, fp, UniversalCables.stack(CableTier.IV, CableSize.X16, 1), cx, y, z, null);
+        }
+        for (int i = 0; i < 10; i++) {
+            MTEUniversalCable c = cable(world, x + i, y, z);
+            c.connect(ForgeDirection.WEST);
+            for (ForgeDirection dir : dirs) c.connect(dir);
+        }
+    }
+
+    private void verifyT5Wired(WorldServer world) {
+        int online = countOnline(world, wiredInterfaces);
+        int relayUsed = usedChannels(world.getTileEntity(wiredRelay[0], wiredRelay[1], wiredRelay[2]));
+        TileEntity entryTe = world.getTileEntity(wiredEntry[0], wiredEntry[1], wiredEntry[2]);
+        int entryUsed = usedChannels(entryTe);
+        MTEUniversalCable entry = cable(world, wiredEntry[0], wiredEntry[1], wiredEntry[2]);
+        int hosted = entry == null ? -1 : entry.getHostedAEDeviceCount();
+        String msg = String.format("online=%d/40, relayUsed=%d(期望 2), entryUsed=%d(期望 1), hosted=%d(期望 40)",
+            online, relayUsed, entryUsed, hosted);
+        if (online == 40 && relayUsed == 2 && entryUsed == 1 && hosted == 40) pass("T5_AE2_SINGLE_CHANNEL", msg);
+        else fail("T5_AE2_SINGLE_CHANNEL", msg);
+    }
+
+    private static int countOnline(WorldServer world, List<int[]> positions) {
+        int online = 0;
+        for (int[] p : positions) {
+            if (world.getTileEntity(p[0], p[1], p[2]) instanceof IGridHost host) {
+                IGridNode node = host.getGridNode(ForgeDirection.UNKNOWN);
+                if (node != null && node.isActive() && node.meetsChannelRequirements()) online++;
+            }
+        }
+        return online;
+    }
+
+    private static int usedChannels(TileEntity te) {
+        if (te instanceof IGridHost host && host.getGridNode(ForgeDirection.UNKNOWN) instanceof GridNode node) {
+            return node.getUsedChannels();
+        }
+        return -1;
+    }
+
+    // ==================== T9/T10：无线收发器 ====================
+
+    private void setupT9Wireless(WorldServer world) {
+        wirelessInterfaces.clear();
+        wirelessMachines.clear();
+        FakePlayer fp = FakePlayerFactory.getMinecraft(world);
+        wirelessHub = new int[] { ox, oy + 10, oz + 45 };
+        wirelessNodeB = new int[] { ox + 32, oy + 10, oz + 45 };
+        wirelessNodeC = new int[] { ox + 64, oy + 10, oz + 45 };
+
+        placeGTOrAEBlock(world, fp, AEApi.instance().definitions().blocks().creativeEnergyController().maybeStack(1).orNull(),
+            wirelessHub[0] - 1, wirelessHub[1], wirelessHub[2], null);
+        TileEntityWirelessTransceiver hub = placeTransceiver(world, wirelessHub);
+        hub.bindOrCreateByName("FieldTest-Main", fp);
+        wirelessChannelId = hub.getChannelId();
+
+        ItemList[] machines = { ItemList.Machine_LV_Macerator, ItemList.Machine_HV_Macerator, ItemList.Machine_IV_Macerator };
+        ForgeDirection[] dirs = { ForgeDirection.UP, ForgeDirection.DOWN, ForgeDirection.EAST };
+        for (int i = 0; i < machines.length; i++) {
+            int[] p = { wirelessNodeB[0] + dirs[i].offsetX, wirelessNodeB[1] + dirs[i].offsetY, wirelessNodeB[2] + dirs[i].offsetZ };
+            placeGTOrAEBlock(world, fp, machines[i].get(1L), p[0], p[1], p[2], ForgeDirection.SOUTH);
+            wirelessMachines.add(p);
+        }
+        TileEntityWirelessTransceiver nodeB = placeTransceiver(world, wirelessNodeB);
+        nodeB.bindToChannel(wirelessChannelId, "FieldTest-Main");
+        nodeB.onNeighborTileChanged();
+
+        TileEntityWirelessTransceiver nodeC = placeTransceiver(world, wirelessNodeC);
+        nodeC.bindToChannel(wirelessChannelId, "FieldTest-Main");
+        buildInterfaceLine(world, fp, wirelessNodeC[0] + 1, wirelessNodeC[1], wirelessNodeC[2], wirelessInterfaces);
+    }
+
+    private static TileEntityWirelessTransceiver placeTransceiver(WorldServer world, int[] p) {
+        ensureChunkLoaded(world, p[0], p[2]);
+        world.setBlock(p[0], p[1], p[2], CommonProxy.BLOCK_WIRELESS_TRANSCEIVER, CableTier.IV.ordinal(), 3);
+        return (TileEntityWirelessTransceiver) world.getTileEntity(p[0], p[1], p[2]);
+    }
+
+    private void verifyT9Wireless(WorldServer world) {
+        int powered = 0;
+        StringBuilder info = new StringBuilder();
+        for (int[] p : wirelessMachines) {
+            if (world.getTileEntity(p[0], p[1], p[2]) instanceof IBasicEnergyContainer c) {
+                info.append(String.format("(inV=%d,EU=%d) ", c.getInputVoltage(), c.getStoredEU()));
+                if (c.getStoredEU() > 0) powered++;
+            }
+        }
+        int online = countOnline(world, wirelessInterfaces);
+        if (powered == 3 && online == 40) {
+            pass("T9_WIRELESS_ONE_TO_MANY", "跨 64 格无线：3/3 台 GT 机器通电 " + info + "，经万用线缆挂载的 40/40 台 ME 接口在线");
+        } else {
+            fail("T9_WIRELESS_ONE_TO_MANY", "powered=" + powered + "/3 " + info + ", online=" + online + "/40");
+        }
+    }
+
+    private void triggerT10HubRebuild(WorldServer world) {
+        world.setBlockToAir(wirelessHub[0], wirelessHub[1], wirelessHub[2]);
+        placeTransceiver(world, wirelessHub).bindToChannel(wirelessChannelId, "FieldTest-Main");
+    }
+
+    private void verifyT10HubRecovery(WorldServer world) {
+        int online = countOnline(world, wirelessInterfaces);
+        if (online == 40) pass("T10_WIRELESS_HUB_RECOVERY", "Hub 拆除重建后 40/40 台 ME 接口恢复在线");
+        else fail("T10_WIRELESS_HUB_RECOVERY", "online=" + online + "/40");
+    }
+
+    // ==================== T11：退出重进存档 ====================
+
+    private void verifyT11Rejoin(WorldServer world) {
+        MTEUniversalCable entry = cable(world, wiredEntry[0], wiredEntry[1], wiredEntry[2]);
+        boolean connections = entry != null && entry.isConnectedAtSide(ForgeDirection.WEST)
+            && entry.isConnectedAtSide(ForgeDirection.EAST) && entry.isConnectedAtSide(ForgeDirection.UP);
+        int online = countOnline(world, wiredInterfaces);
+        int relayUsed = usedChannels(world.getTileEntity(wiredRelay[0], wiredRelay[1], wiredRelay[2]));
+        String msg = String.format("cable=%s, connections=%s, online=%d/40, relayUsed=%d", entry != null, connections, online,
+            relayUsed);
+        if (connections && online == 40 && relayUsed == 2) pass("T11_REJOIN", "重进存档后线缆、连接面与 ME 网络保持：" + msg);
+        else fail("T11_REJOIN", msg);
+    }
+
+    // ==================== T12：截图（客户端执行） ====================
+
+    private void setupScreenshot(WorldServer world) {
+        FakePlayer fp = FakePlayerFactory.getMinecraft(world);
+        int x = ox - 10, y = oy + 2, z = oz - 10;
+        placeGTOrAEBlock(world, fp, UniversalCables.stack(CableTier.LuV, CableSize.X8, 1), x, y, z, null);
+        placeGTOrAEBlock(world, fp, UniversalCables.stack(CableTier.LuV, CableSize.X8, 1), x - 1, y, z, null);
+        placeGTOrAEBlock(world, fp, GTOreDictUnificator.get(OrePrefixes.wireGt04, Materials.SuperconductorLuV, 1L),
+            x + 1, y, z, null);
+        cable(world, x, y, z).connect(ForgeDirection.WEST);
+        cable(world, x, y, z).connect(ForgeDirection.EAST);
+
+        EntityPlayerMP viewer = (EntityPlayerMP) world.playerEntities.get(0);
+        viewer.capabilities.isFlying = true;
+        viewer.sendPlayerAbilities();
+        viewer.inventory.setInventorySlotContents(viewer.inventory.currentItem, createTestWireCutter());
+        viewer.inventoryContainer.detectAndSendChanges();
+        // 站在线缆南侧 2 格、眼睛与线缆中心同高，正视北方
+        viewer.playerNetServerHandler.setPlayerLocation(x + 0.5, y + 0.5 - viewer.getEyeHeight(), z + 2.6, 180, 0);
+        screenshotsDone = false;
+        camera = new int[] { x, y, z };
+    }
+
+    // ==================== 工具 ====================
+
+    private static MTEUniversalCable cable(WorldServer world, int x, int y, int z) {
+        return world.getTileEntity(x, y, z) instanceof IGregTechTileEntity te
+            && te.getMetaTileEntity() instanceof MTEUniversalCable c ? c : null;
     }
 
     private void safeRun(String id, Runnable action) {
@@ -405,637 +598,66 @@ public final class FieldTestRunner {
         world.getChunkProvider().loadChunk(x >> 4, z >> 4);
     }
 
-    // ==================== 10 项真实世界测试 ====================
-
-    private void runT1RegistrationAndRecipes() {
-        int cableBlocks = CommonProxy.CABLE_BLOCKS.size();
-        boolean hasWireless = CommonProxy.BLOCK_WIRELESS_TRANSCEIVER != null && CommonProxy.ITEM_WIRELESS_LINKER != null;
-
-        int ourRecipes = 0;
-        for (GTRecipe recipe : RecipeMaps.assemblerRecipes.getAllRecipes()) {
-            if (recipe == null || recipe.mOutputs == null) continue;
-            for (ItemStack out : recipe.mOutputs) {
-                if (out == null || out.getItem() == null) continue;
-                String name = out.getUnlocalizedName();
-                if (name != null && (name.contains("universal_cable_") || name.contains("wireless_universal_"))) {
-                    ourRecipes++;
-                    break;
-                }
-            }
-        }
-
-        if (cableBlocks == 8 && hasWireless && ourRecipes >= 49) {
-            pass("T1_REG_AND_RECIPES", "8档40规格线缆 + 8档无线收发器 + 绑定器已注册；GT组装机实测命中 " + ourRecipes + " 条配方");
-        } else {
-            fail("T1_REG_AND_RECIPES", "cableBlocks=" + cableBlocks + ", hasWireless=" + hasWireless + ", ourRecipes=" + ourRecipes);
-        }
-    }
-
-    private void runT2ZeroTickAndMegaPlacement(WorldServer world) {
-        int baseX = ox - 12, baseY = oy + 20, baseZ = oz - 12;
-        Block ivBlock = CommonProxy.CABLE_BLOCKS.get(CableTier.IV);
-        int placed = 0;
-        TileEntityUniversalCable prev = null;
-        for (int i = 0; i < 500; i++) {
-            int x = baseX + (i % 25);
-            int z = baseZ + (i / 25);
-            ensureChunkLoaded(world, x, z);
-            world.setBlock(x, baseY, z, ivBlock, CableSize.X16.ordinal(), 2);
-            TileEntity te = world.getTileEntity(x, baseY, z);
-            if (te instanceof TileEntityUniversalCable cable) {
-                placed++;
-                if (prev != null && (i % 25) != 0) {
-                    cable.setConnected(ForgeDirection.WEST, true);
-                    prev.setConnected(ForgeDirection.EAST, true);
-                }
-                prev = cable;
-            }
-        }
-
-        int tickingUniversalTEs = 0;
-        for (Object obj : world.loadedTileEntityList) {
-            if (obj instanceof TileEntityUniversalCable c && c.canUpdate()) {
-                tickingUniversalTEs++;
-            }
-        }
-
-        long t0 = System.nanoTime();
-        TileEntityUniversalCable head = (TileEntityUniversalCable) world.getTileEntity(baseX, baseY, baseZ);
-        if (head != null) {
-            CableNetworkManager.INSTANCE.rebuildImmediate(head);
-            for (int tick = 0; tick < 100; tick++) {
-                head.injectEnergyUnits(ForgeDirection.UNKNOWN, CableTier.IV.maxVoltage, 16L);
-                if (head.getEnergyNetwork() != null) head.getEnergyNetwork().onTickReset();
-            }
-        }
-        double avgMs = ((System.nanoTime() - t0) / 1_000_000.0) / 100.0;
-
-        if (placed == 500 && tickingUniversalTEs == 0 && avgMs < 5.0) {
-            pass("T2_ZERO_TICK_PERF", String.format("真实放置 500 根万用线缆，tickingTE=0，100次注入平均 %.4f ms/tick", avgMs));
-        } else {
-            fail("T2_ZERO_TICK_PERF", String.format("placed=%d, tickingTE=%d, avgMs=%.4f", placed, tickingUniversalTEs, avgMs));
-        }
-    }
-
-    private void runT3CutterManualConnection(WorldServer world) {
-        int x = ox, y = oy, z = oz;
-        ensureChunkLoaded(world, x, z);
-        ensureChunkLoaded(world, x + 1, z);
-        Block ivBlock = CommonProxy.CABLE_BLOCKS.get(CableTier.IV);
-        world.setBlock(x, y, z, ivBlock, CableSize.X4.ordinal(), 3);
-        world.setBlock(x + 1, y, z, ivBlock, CableSize.X4.ordinal(), 3);
-
-        TileEntityUniversalCable c1 = (TileEntityUniversalCable) world.getTileEntity(x, y, z);
-        TileEntityUniversalCable c2 = (TileEntityUniversalCable) world.getTileEntity(x + 1, y, z);
-
-        boolean initiallyDisconnected = !c1.isConnectedTo(ForgeDirection.EAST) && !c2.isConnectedTo(ForgeDirection.WEST);
-        c1.toggleConnection(ForgeDirection.EAST);
-        boolean afterToggleConnected = c1.isConnectedTo(ForgeDirection.EAST) && c2.isConnectedTo(ForgeDirection.WEST);
-        c1.toggleConnection(ForgeDirection.EAST);
-        boolean afterSecondToggleDisconnected = !c1.isConnectedTo(ForgeDirection.EAST)
-            && !c2.isConnectedTo(ForgeDirection.WEST);
-
-        if (initiallyDisconnected && afterToggleConnected && afterSecondToggleDisconnected) {
-            pass("T3_CUTTER_MANUAL_CONN", "默认不自动乱连，剪线钳切换双向连接/断开均精确生效");
-        } else {
-            fail(
-                "T3_CUTTER_MANUAL_CONN",
-                "init=" + initiallyDisconnected + ", conn=" + afterToggleConnected + ", disconn="
-                    + afterSecondToggleDisconnected);
-        }
-    }
-
-    private void setupT4RealGTMultiTierAdaptivePower(WorldServer world) {
-        t4MachineCoords.clear();
-        int baseX = ox, baseY = oy, baseZ = oz + 10;
-        ItemList[] machines = {
-            ItemList.Machine_LV_Macerator,
-            ItemList.Machine_MV_Macerator,
-            ItemList.Machine_HV_Macerator,
-            ItemList.Machine_EV_Macerator,
-            ItemList.Machine_IV_Macerator
-        };
-
-        FakePlayer fp = FakePlayerFactory.getMinecraft(world);
-        Block ivBlock = CommonProxy.CABLE_BLOCKS.get(CableTier.IV);
-
-        TileEntityUniversalCable firstCable = null;
-        TileEntityUniversalCable prevCable = null;
-
-        for (int i = 0; i < machines.length; i++) {
-            int cx = baseX + i;
-            ensureChunkLoaded(world, cx, baseZ);
-            // 先放线缆，再在上方放真实 GT 机器（同时实测“先铺线后放机器”能自动入网通电！）
-            world.setBlock(cx, baseY, baseZ, ivBlock, CableSize.X16.ordinal(), 3);
-            TileEntityUniversalCable cable = (TileEntityUniversalCable) world.getTileEntity(cx, baseY, baseZ);
-            if (firstCable == null) {
-                firstCable = cable;
-                t4EntryPos = new int[] { cx, baseY, baseZ };
-            }
-            if (prevCable != null) {
-                cable.setConnected(ForgeDirection.WEST, true);
-                prevCable.setConnected(ForgeDirection.EAST, true);
-            }
-            cable.setConnected(ForgeDirection.UP, true);
-            prevCable = cable;
-
-            placeGTOrAEBlock(world, fp, machines[i].get(1L), cx, baseY + 1, baseZ, ForgeDirection.SOUTH);
-            t4MachineCoords.add(new int[] { cx, baseY + 1, baseZ });
-        }
-
-        firstCable.setConnected(ForgeDirection.DOWN, true);
-        CableNetworkManager.INSTANCE.rebuildImmediate(firstCable);
-    }
-
-    private void verifyT4RealGTMultiTierAdaptivePower(WorldServer world) {
-        long[] expectedVoltages = { 32L, 128L, 512L, 2_048L, 8_192L };
-
-        StringBuilder details = new StringBuilder();
-        boolean allOk = true;
-        for (int i = 0; i < t4MachineCoords.size(); i++) {
-            int[] p = t4MachineCoords.get(i);
-            TileEntity te = world.getTileEntity(p[0], p[1], p[2]);
-            if (te instanceof IBasicEnergyContainer container) {
-                long stored = container.getStoredEU();
-                long inV = container.getInputVoltage();
-                details.append(String.format("T%d(inV=%d,EU=%d) ", i + 1, inV, stored));
-                if (stored < expectedVoltages[i] * 5L || inV != expectedVoltages[i]) {
-                    allOk = false;
-                }
-            } else {
-                details.append(String.format("T%d(MISSING:%s) ", i + 1, te));
-                allOk = false;
-            }
-        }
-
-        if (allOk) {
-            pass("T4_REAL_GT_ADAPTIVE_POWER", "IV 8192V 16A 直连 LV~IV 5台真实 GT 机器全部安全通电零爆炸: " + details);
-        } else {
-            fail("T4_REAL_GT_ADAPTIVE_POWER", "部分机器异常: " + details);
-        }
-    }
-
-    private void runT6MixedTierBurnout(WorldServer world) {
-        int x = ox + 15, y = oy, z = oz + 10;
-        ensureChunkLoaded(world, x, z);
-        ensureChunkLoaded(world, x + 1, z);
-        Block ivBlock = CommonProxy.CABLE_BLOCKS.get(CableTier.IV);
-        Block zpmBlock = CommonProxy.CABLE_BLOCKS.get(CableTier.ZPM);
-
-        world.setBlock(x, y, z, ivBlock, CableSize.X16.ordinal(), 3);
-        world.setBlock(x + 1, y, z, zpmBlock, CableSize.X1.ordinal(), 3);
-
-        TileEntityUniversalCable ivCable = (TileEntityUniversalCable) world.getTileEntity(x, y, z);
-        ivCable.toggleConnection(ForgeDirection.EAST);
-
-        Block ivAfter = world.getBlock(x, y, z);
-        Block zpmAfter = world.getBlock(x + 1, y, z);
-        boolean ivBurned = (ivAfter == Blocks.fire || ivAfter == Blocks.air);
-        boolean zpmAlive = (zpmAfter == zpmBlock);
-
-        if (ivBurned && zpmAlive) {
-            pass("T6_MIXED_TIER_BURNOUT", "真实世界 IV 16x 与 ZPM 1x 相连后 IV 立即过压烧毁(" + ivAfter.getUnlocalizedName() + ")，ZPM 存活");
-        } else {
-            fail("T6_MIXED_TIER_BURNOUT", "ivAfter=" + ivAfter.getUnlocalizedName() + ", zpmAfter=" + zpmAfter.getUnlocalizedName());
-        }
-    }
-
-    private void setupT7BottleneckOvercurrentBurnout(WorldServer world) {
-        int x = ox + 25, y = oy, z = oz + 10;
-        FakePlayer fp = FakePlayerFactory.getMinecraft(world);
-        Block ivBlock = CommonProxy.CABLE_BLOCKS.get(CableTier.IV);
-
-        ensureChunkLoaded(world, x, z);
-        world.setBlock(x, y, z, ivBlock, CableSize.X1.ordinal(), 3);
-        TileEntityUniversalCable thin1x = (TileEntityUniversalCable) world.getTileEntity(x, y, z);
-        t7ThinPos = new int[] { x, y, z };
-
-        TileEntityUniversalCable prev = thin1x;
-        TileEntityUniversalCable thickEntry = null;
-        for (int i = 1; i <= 4; i++) {
-            ensureChunkLoaded(world, x + i, z);
-            world.setBlock(x + i, y, z, ivBlock, CableSize.X16.ordinal(), 3);
-            TileEntityUniversalCable thick = (TileEntityUniversalCable) world.getTileEntity(x + i, y, z);
-            if (thickEntry == null) {
-                thickEntry = thick;
-                t7ThickPos = new int[] { x + i, y, z };
-            }
-            thick.setConnected(ForgeDirection.WEST, true);
-            prev.setConnected(ForgeDirection.EAST, true);
-            thick.setConnected(ForgeDirection.UP, true);
-            prev = thick;
-
-            placeGTOrAEBlock(world, fp, ItemList.Machine_IV_Macerator.get(1L), x + i, y + 1, z, ForgeDirection.SOUTH);
-        }
-
-        thickEntry.setConnected(ForgeDirection.DOWN, true);
-        CableNetworkManager.INSTANCE.rebuildImmediate(thickEntry);
-    }
-
-    private void verifyT7BottleneckOvercurrentBurnout(WorldServer world) {
-        Block ivBlock = CommonProxy.CABLE_BLOCKS.get(CableTier.IV);
-        TileEntityUniversalCable thickEntry = (TileEntityUniversalCable) world
-            .getTileEntity(t7ThickPos[0], t7ThickPos[1], t7ThickPos[2]);
-        thickEntry.injectEnergyUnits(ForgeDirection.DOWN, CableTier.IV.maxVoltage, 4L);
-
-        Block thinAfter = world.getBlock(t7ThinPos[0], t7ThinPos[1], t7ThinPos[2]);
-        Block thickAfter = world.getBlock(t7ThickPos[0], t7ThickPos[1], t7ThickPos[2]);
-        boolean thinBurned = (thinAfter == Blocks.fire || thinAfter == Blocks.air);
-        boolean thickAlive = (thickAfter == ivBlock);
-
-        if (thinBurned && thickAlive) {
-            pass("T7_BOTTLENECK_OVERCURRENT", "IV 1x+16x 混接通入 4A 后 1x 细线真实烧毁(" + thinAfter.getUnlocalizedName() + ")，16x 粗线存活");
-        } else {
-            fail("T7_BOTTLENECK_OVERCURRENT", "thinAfter=" + thinAfter.getUnlocalizedName() + ", thickAfter=" + thickAfter.getUnlocalizedName());
-        }
-    }
-
-    private void runT8OvervoltageInputProtection(WorldServer world) {
-        int x = ox + 35, y = oy, z = oz + 10;
-        FakePlayer fp = FakePlayerFactory.getMinecraft(world);
-        Block ivBlock = CommonProxy.CABLE_BLOCKS.get(CableTier.IV);
-        ensureChunkLoaded(world, x, z);
-
-        placeGTOrAEBlock(world, fp, ItemList.Machine_LV_Macerator.get(1L), x, y + 1, z, ForgeDirection.SOUTH);
-        world.setBlock(x, y, z, ivBlock, CableSize.X16.ordinal(), 3);
-        TileEntityUniversalCable ivCable = (TileEntityUniversalCable) world.getTileEntity(x, y, z);
-        ivCable.setConnected(ForgeDirection.UP, true);
-        ivCable.setConnected(ForgeDirection.DOWN, true);
-        CableNetworkManager.INSTANCE.rebuildImmediate(ivCable);
-
-        long used = ivCable.injectEnergyUnits(ForgeDirection.DOWN, CableTier.ZPM.maxVoltage, 1L);
-        Block cableAfter = world.getBlock(x, y, z);
-        TileEntity lvTe = world.getTileEntity(x, y + 1, z);
-        boolean cableBurned = (cableAfter == Blocks.fire || cableAfter == Blocks.air);
-        boolean lvSafe = (lvTe instanceof IBasicEnergyContainer c && c.getStoredEU() == 0L);
-
-        if (used == 0L && cableBurned && lvSafe) {
-            pass("T8_OVERVOLTAGE_INPUT", "ZPM 131072V 注入 IV 线缆后线缆立即烧毁、返回 0A、下游 LV 真实机器安然无恙");
-        } else {
-            fail("T8_OVERVOLTAGE_INPUT", "used=" + used + ", cableAfter=" + cableAfter.getUnlocalizedName() + ", lvSafe=" + lvSafe);
-        }
-    }
-
-    private void setupT5RealAE2SingleChannel40Devices(WorldServer world) {
-        ae2WiredInterfaces.clear();
-        int baseX = ox, baseY = oy + 5, baseZ = oz + 25;
-        FakePlayer fp = FakePlayerFactory.getMinecraft(world);
-
-        ItemStack ctrlStack = AEApi.instance().definitions().blocks().creativeEnergyController().maybeStack(1).orNull();
-        if (ctrlStack == null) {
-            ctrlStack = AEApi.instance().definitions().blocks().controller().maybeStack(1).orNull();
-            ItemStack cellStack = AEApi.instance().definitions().blocks().energyCellCreative().maybeStack(1).orNull();
-            placeGTOrAEBlock(world, fp, cellStack, baseX - 1, baseY, baseZ, null);
-        }
-        placeGTOrAEBlock(world, fp, ctrlStack, baseX, baseY, baseZ, null);
-
-        // 控制器东侧放 1 台普通 AE2 ME 接口作为 8 频道普通节点中继
-        ItemStack ifaceStack = AEApi.instance().definitions().blocks().iface().maybeStack(1).orNull();
-        placeGTOrAEBlock(world, fp, ifaceStack.copy(), baseX + 1, baseY, baseZ, null);
-        ae2UpstreamRelayPos = new int[] { baseX + 1, baseY, baseZ };
-
-        Block ivBlock = CommonProxy.CABLE_BLOCKS.get(CableTier.IV);
-        ae2CableEntryPos = new int[] { baseX + 2, baseY, baseZ };
-
-        TileEntityUniversalCable prev = null;
-        int placedIfaces = 0;
-        ForgeDirection[] attachDirs = { ForgeDirection.UP, ForgeDirection.DOWN, ForgeDirection.NORTH, ForgeDirection.SOUTH };
-
-        for (int i = 0; i < 10; i++) {
-            int cx = baseX + 2 + i;
-            ensureChunkLoaded(world, cx, baseZ);
-            for (ForgeDirection dir : attachDirs) {
-                if (placedIfaces >= 40) break;
-                int ix = cx + dir.offsetX;
-                int iy = baseY + dir.offsetY;
-                int iz = baseZ + dir.offsetZ;
-                placeGTOrAEBlock(world, fp, ifaceStack.copy(), ix, iy, iz, null);
-                ae2WiredInterfaces.add(new int[] { ix, iy, iz });
-                placedIfaces++;
-            }
-
-            world.setBlock(cx, baseY, baseZ, ivBlock, CableSize.X16.ordinal(), 3);
-            TileEntityUniversalCable cable = (TileEntityUniversalCable) world.getTileEntity(cx, baseY, baseZ);
-            cable.setConnected(ForgeDirection.WEST, true);
-            if (prev != null) {
-                prev.setConnected(ForgeDirection.EAST, true);
-            }
-            for (ForgeDirection dir : attachDirs) {
-                cable.setConnected(dir, true);
-            }
-            prev = cable;
-        }
-
-        TileEntityUniversalCable entry = (TileEntityUniversalCable) world
-            .getTileEntity(ae2CableEntryPos[0], ae2CableEntryPos[1], ae2CableEntryPos[2]);
-        CableNetworkManager.INSTANCE.rebuildImmediate(entry);
-    }
-
-    private void verifyT5RealAE2SingleChannel40Devices(WorldServer world) {
-        int activeCount = 0;
-        int channelMetCount = 0;
-        for (int[] p : ae2WiredInterfaces) {
-            TileEntity te = world.getTileEntity(p[0], p[1], p[2]);
-            if (te instanceof IGridHost host) {
-                IGridNode node = host.getGridNode(ForgeDirection.UNKNOWN);
-                if (node != null) {
-                    if (node.isActive()) activeCount++;
-                    if (node.meetsChannelRequirements()) channelMetCount++;
-                }
-            }
-        }
-
-        int relayUsedChannels = -1;
-        TileEntity relayTe = world
-            .getTileEntity(ae2UpstreamRelayPos[0], ae2UpstreamRelayPos[1], ae2UpstreamRelayPos[2]);
-        if (relayTe instanceof IGridHost relayHost) {
-            IGridNode relayNode = relayHost.getGridNode(ForgeDirection.UNKNOWN);
-            if (relayNode instanceof GridNode gn) {
-                relayUsedChannels = gn.getUsedChannels();
-            }
-        }
-
-        int entryHosted = -1;
-        int entryUsed = -1;
-        TileEntity entryTe = world.getTileEntity(ae2CableEntryPos[0], ae2CableEntryPos[1], ae2CableEntryPos[2]);
-        if (entryTe instanceof TileEntityUniversalCable cable) {
-            entryHosted = cable.getHostedAEDeviceCount();
-            IGridNode n = cable.getGridNode(ForgeDirection.UNKNOWN);
-            if (n instanceof GridNode gn) entryUsed = gn.getUsedChannels();
-        }
-
-        // 严格校验：40/40全在线，中继精确占2频道（自身1+整条万用线缆1），万用线缆入口精确上报1频道，统计精确承载40台！
-        if (activeCount == 40 && channelMetCount == 40 && relayUsedChannels == 2 && entryUsed == 1
-            && entryHosted == 40) {
-            pass(
-                "T5_REAL_AE2_SINGLE_CHANNEL_40_DEVICES",
-                String.format(
-                    "40/40 台真实 ME 接口全部在线，上游 8 频道中继精确占用 %d 频道(自身1+线缆1)，线缆入口精确上报 %d 频道，统计承载 %d 台",
-                    relayUsedChannels,
-                    entryUsed,
-                    entryHosted));
-        } else {
-            fail(
-                "T5_REAL_AE2_SINGLE_CHANNEL_40_DEVICES",
-                String.format(
-                    "active=%d/40, channelMet=%d/40, relayUsed=%d(expect 2), entryUsed=%d(expect 1), hosted=%d(expect 40)",
-                    activeCount,
-                    channelMetCount,
-                    relayUsedChannels,
-                    entryUsed,
-                    entryHosted));
-        }
-    }
-
-    private void setupT9RealWirelessOneToMany(WorldServer world) {
-        wirelessAeInterfaces.clear();
-        wirelessGtMachines.clear();
-        FakePlayer fp = FakePlayerFactory.getMinecraft(world);
-
-        wirelessHubPos = new int[] { ox, oy + 10, oz + 45 };
-        wirelessNodeBPos = new int[] { ox + 32, oy + 10, oz + 45 };
-        wirelessNodeCPos = new int[] { ox + 64, oy + 10, oz + 45 };
-
-        ensureChunkLoaded(world, wirelessHubPos[0], wirelessHubPos[2]);
-        ensureChunkLoaded(world, wirelessNodeBPos[0], wirelessNodeBPos[2]);
-        ensureChunkLoaded(world, wirelessNodeCPos[0], wirelessNodeCPos[2]);
-
-        // A 点：AE2 创意控制器 + IV 无线收发器
-        ItemStack ctrlStack = AEApi.instance().definitions().blocks().creativeEnergyController().maybeStack(1).orNull();
-        placeGTOrAEBlock(world, fp, ctrlStack, wirelessHubPos[0] - 1, wirelessHubPos[1], wirelessHubPos[2], null);
-        world.setBlock(
-            wirelessHubPos[0],
-            wirelessHubPos[1],
-            wirelessHubPos[2],
-            CommonProxy.BLOCK_WIRELESS_TRANSCEIVER,
-            CableTier.IV.ordinal(),
-            3);
-        TileEntityWirelessTransceiver hub = (TileEntityWirelessTransceiver) world
-            .getTileEntity(wirelessHubPos[0], wirelessHubPos[1], wirelessHubPos[2]);
-        hub.bindOrCreateByName("FieldTest-Main", fp);
-        wirelessChannelId = hub.getChannelId();
-
-        // B 点：放 3 台不同电压真实 GT 机器 (LV/HV/IV)，放在 UP/DOWN/EAST 面（均为合法进电面，显示屏朝 SOUTH）
-        ItemList[] bMachines = { ItemList.Machine_LV_Macerator, ItemList.Machine_HV_Macerator, ItemList.Machine_IV_Macerator };
-        ForgeDirection[] bDirs = { ForgeDirection.UP, ForgeDirection.DOWN, ForgeDirection.EAST };
-        for (int i = 0; i < bMachines.length; i++) {
-            int mx = wirelessNodeBPos[0] + bDirs[i].offsetX;
-            int my = wirelessNodeBPos[1] + bDirs[i].offsetY;
-            int mz = wirelessNodeBPos[2] + bDirs[i].offsetZ;
-            placeGTOrAEBlock(world, fp, bMachines[i].get(1L), mx, my, mz, ForgeDirection.SOUTH);
-            wirelessGtMachines.add(new int[] { mx, my, mz });
-        }
-        world.setBlock(
-            wirelessNodeBPos[0],
-            wirelessNodeBPos[1],
-            wirelessNodeBPos[2],
-            CommonProxy.BLOCK_WIRELESS_TRANSCEIVER,
-            CableTier.IV.ordinal(),
-            3);
-        TileEntityWirelessTransceiver nodeB = (TileEntityWirelessTransceiver) world
-            .getTileEntity(wirelessNodeBPos[0], wirelessNodeBPos[1], wirelessNodeBPos[2]);
-        nodeB.bindToChannel(wirelessChannelId, "FieldTest-Main");
-        nodeB.onNeighborTileChanged();
-
-        // C 点：IV 无线收发器 + 10 格万用线缆挂 40 台真实 AE2 ME 接口
-        world.setBlock(
-            wirelessNodeCPos[0],
-            wirelessNodeCPos[1],
-            wirelessNodeCPos[2],
-            CommonProxy.BLOCK_WIRELESS_TRANSCEIVER,
-            CableTier.IV.ordinal(),
-            3);
-        TileEntityWirelessTransceiver nodeC = (TileEntityWirelessTransceiver) world
-            .getTileEntity(wirelessNodeCPos[0], wirelessNodeCPos[1], wirelessNodeCPos[2]);
-        nodeC.bindToChannel(wirelessChannelId, "FieldTest-Main");
-
-        Block ivBlock = CommonProxy.CABLE_BLOCKS.get(CableTier.IV);
-        ItemStack ifaceStack = AEApi.instance().definitions().blocks().iface().maybeStack(1).orNull();
-        TileEntityUniversalCable prev = null;
-        ForgeDirection[] attachDirs = { ForgeDirection.UP, ForgeDirection.DOWN, ForgeDirection.NORTH, ForgeDirection.SOUTH };
-        int placed = 0;
-        for (int i = 0; i < 10; i++) {
-            int cx = wirelessNodeCPos[0] + 1 + i;
-            int cy = wirelessNodeCPos[1];
-            int cz = wirelessNodeCPos[2];
-            ensureChunkLoaded(world, cx, cz);
-
-            for (ForgeDirection dir : attachDirs) {
-                if (placed >= 40) break;
-                int ix = cx + dir.offsetX;
-                int iy = cy + dir.offsetY;
-                int iz = cz + dir.offsetZ;
-                placeGTOrAEBlock(world, fp, ifaceStack.copy(), ix, iy, iz, null);
-                wirelessAeInterfaces.add(new int[] { ix, iy, iz });
-                placed++;
-            }
-
-            world.setBlock(cx, cy, cz, ivBlock, CableSize.X16.ordinal(), 3);
-            TileEntityUniversalCable cable = (TileEntityUniversalCable) world.getTileEntity(cx, cy, cz);
-            cable.setConnected(ForgeDirection.WEST, true);
-            if (prev != null) {
-                prev.setConnected(ForgeDirection.EAST, true);
-            }
-            for (ForgeDirection dir : attachDirs) {
-                cable.setConnected(dir, true);
-            }
-            prev = cable;
-        }
-        TileEntityUniversalCable firstC = (TileEntityUniversalCable) world
-            .getTileEntity(wirelessNodeCPos[0] + 1, wirelessNodeCPos[1], wirelessNodeCPos[2]);
-        CableNetworkManager.INSTANCE.rebuildImmediate(firstC);
-    }
-
-    private void verifyT9RealWirelessOneToMany(WorldServer world) {
-        int gtPowered = 0;
-        StringBuilder gtInfo = new StringBuilder();
-        for (int[] p : wirelessGtMachines) {
-            TileEntity te = world.getTileEntity(p[0], p[1], p[2]);
-            if (te instanceof IBasicEnergyContainer c) {
-                gtInfo.append(String.format("(inV=%d,EU=%d) ", c.getInputVoltage(), c.getStoredEU()));
-                if (c.getStoredEU() > 0L) gtPowered++;
-            }
-        }
-
-        int aeOnline = 0;
-        for (int[] p : wirelessAeInterfaces) {
-            TileEntity te = world.getTileEntity(p[0], p[1], p[2]);
-            if (te instanceof IGridHost h) {
-                IGridNode n = h.getGridNode(ForgeDirection.UNKNOWN);
-                if (n != null && n.isActive() && n.meetsChannelRequirements()) {
-                    aeOnline++;
-                }
-            }
-        }
-
-        if (gtPowered == 3 && aeOnline == 40) {
-            pass("T9_REAL_WIRELESS_ONE_TO_MANY", "跨 64 格一对多无线网络：B处 3/3 台 GT 机器全部安全通电 " + gtInfo + "，C处 40/40 台真实 ME 接口全部在线");
-        } else {
-            fail("T9_REAL_WIRELESS_ONE_TO_MANY", "gtPowered=" + gtPowered + "/3 " + gtInfo + ", aeOnline=" + aeOnline + "/40");
-        }
-    }
-
-    private void triggerT10HubDestroyAndRecovery(WorldServer world) {
-        world.setBlockToAir(wirelessHubPos[0], wirelessHubPos[1], wirelessHubPos[2]);
-        world.setBlock(
-            wirelessHubPos[0],
-            wirelessHubPos[1],
-            wirelessHubPos[2],
-            CommonProxy.BLOCK_WIRELESS_TRANSCEIVER,
-            CableTier.IV.ordinal(),
-            3);
-        TileEntityWirelessTransceiver newHub = (TileEntityWirelessTransceiver) world
-            .getTileEntity(wirelessHubPos[0], wirelessHubPos[1], wirelessHubPos[2]);
-        newHub.bindToChannel(wirelessChannelId, "FieldTest-Main");
-    }
-
-    private void verifyT10HubRecovery(WorldServer world) {
-        int aeOnline = 0;
-        for (int[] p : wirelessAeInterfaces) {
-            TileEntity te = world.getTileEntity(p[0], p[1], p[2]);
-            if (te instanceof IGridHost h) {
-                IGridNode n = h.getGridNode(ForgeDirection.UNKNOWN);
-                if (n != null && n.isActive() && n.meetsChannelRequirements()) {
-                    aeOnline++;
-                }
-            }
-        }
-        if (aeOnline == 40) {
-            pass("T10_WIRELESS_HUB_RECOVERY", "无线 Hub 破坏重建后 AE2 星型网络自动恢复，C处 40/40 台 ME 接口重新全线在线，零鬼影异常");
-        } else {
-            fail("T10_WIRELESS_HUB_RECOVERY", "Hub 重建后 aeOnline=" + aeOnline + "/40");
-        }
-    }
-
-    // ==================== 真实玩家等价方块放置工具 ====================
-
+    /** 与玩家相同的物品放置流程：在目标格下方临时垫一块石头，然后对其顶面使用物品。 */
     static void placeGTOrAEBlock(WorldServer world, FakePlayer fp, ItemStack stack, int x, int y, int z,
         ForgeDirection gtFrontFacing) {
         if (stack == null || stack.getItem() == null) return;
         ensureChunkLoaded(world, x, z);
         world.setBlockToAir(x, y, z);
-
-        Block prevBelow = world.getBlock(x, y - 1, z);
-        int prevBelowMeta = world.getBlockMetadata(x, y - 1, z);
-        boolean placedTempSupport = false;
-        if (prevBelow == Blocks.air || prevBelow.isReplaceable(world, x, y - 1, z)) {
-            world.setBlock(x, y - 1, z, Blocks.stone, 0, 2);
-            placedTempSupport = true;
-        }
-
+        Block below = world.getBlock(x, y - 1, z);
+        int belowMeta = world.getBlockMetadata(x, y - 1, z);
+        boolean support = below == Blocks.air || below.isReplaceable(world, x, y - 1, z);
+        if (support) world.setBlock(x, y - 1, z, Blocks.stone, 0, 2);
         stack.copy().tryPlaceItemIntoWorld(fp, world, x, y - 1, z, 1, 0.5F, 0.5F, 0.5F);
-
-        if (placedTempSupport) {
-            world.setBlock(x, y - 1, z, prevBelow, prevBelowMeta, 2);
-        }
-
-        if (gtFrontFacing != null) {
-            TileEntity te = world.getTileEntity(x, y, z);
-            if (te instanceof IGregTechTileEntity gt) {
-                gt.setFrontFacing(gtFrontFacing);
-            }
+        if (support) world.setBlock(x, y - 1, z, below, belowMeta, 2);
+        if (gtFrontFacing != null && world.getTileEntity(x, y, z) instanceof IGregTechTileEntity gt) {
+            gt.setFrontFacing(gtFrontFacing);
         }
     }
 
     private void pass(String id, String msg) {
         passedCount++;
-        String line = "[PASS] " + id + " : " + msg;
-        reportLines.add(line);
-        UniversalCableMod.LOG.info("[UC-FieldTest] {}", line);
-        sendChat(line);
+        record("[PASS] " + id + " : " + msg, false);
     }
 
     private void fail(String id, String msg) {
         failedCount++;
-        String line = "[FAIL] " + id + " : " + msg;
+        record("[FAIL] " + id + " : " + msg, true);
+    }
+
+    private void record(String line, boolean error) {
         reportLines.add(line);
-        UniversalCableMod.LOG.error("[UC-FieldTest] {}", line);
+        if (error) UniversalCableMod.LOG.error("[UC-FieldTest] {}", line);
+        else UniversalCableMod.LOG.info("[UC-FieldTest] {}", line);
         sendChat(line);
     }
 
     private void sendChat(String msg) {
-        if (notifyTarget != null) {
-            notifyTarget.addChatMessage(new ChatComponentText(msg));
-        }
+        if (notifyTarget != null) notifyTarget.addChatMessage(new ChatComponentText(msg));
     }
 
     private void finalizeReport() {
-        String summary = String.format(
-            "=== SUMMARY: %d PASSED, %d FAILED (TOTAL %d) ===",
-            passedCount,
-            failedCount,
+        String summary = String.format("=== SUMMARY: %d PASSED, %d FAILED (TOTAL %d) ===", passedCount, failedCount,
             passedCount + failedCount);
         reportLines.add(summary);
         UniversalCableMod.LOG.info("[UC-FieldTest] {}", summary);
         sendChat(summary);
-
         String reportPath = System.getProperty("gtnhuniversalcable.autotest.report");
-        if (reportPath != null && !reportPath.trim().isEmpty()) {
-            writeReportFile(new File(reportPath));
-        }
-        String ts = new SimpleDateFormat("yyyy-MM-dd HH-mm-ss").format(new Date());
-        writeReportFile(new File("logs", "uc-fieldtest-" + ts + ".log"));
-
+        if (reportPath != null && !reportPath.trim().isEmpty()) writeReportFile(new File(reportPath));
+        writeReportFile(new File("logs", "uc-fieldtest-" + new SimpleDateFormat("yyyy-MM-dd HH-mm-ss").format(new Date()) + ".log"));
         if (autoShutdownAfterRun) {
             UniversalCableMod.LOG.info("[UC-FieldTest] Auto-test finished, requesting server stop.");
             MinecraftServer server = MinecraftServer.getServer();
-            if (server != null) {
-                server.initiateShutdown();
-            }
+            if (server != null) server.initiateShutdown();
         }
     }
 
     private void writeReportFile(File file) {
         try {
             File parent = file.getParentFile();
-            if (parent != null && !parent.exists()) {
-                parent.mkdirs();
-            }
-            try (PrintWriter pw = new PrintWriter(
-                new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8))) {
-                for (String line : reportLines) {
-                    pw.println(line);
-                }
+            if (parent != null && !parent.exists()) parent.mkdirs();
+            try (PrintWriter pw = new PrintWriter(new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8))) {
+                for (String line : reportLines) pw.println(line);
             }
         } catch (Exception e) {
             UniversalCableMod.LOG.error("[UC-FieldTest] Failed writing report file: " + file, e);

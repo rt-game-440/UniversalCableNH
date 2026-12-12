@@ -5,7 +5,7 @@ import net.minecraft.item.ItemStack;
 import com.gtnh.universalcable.CommonProxy;
 import com.gtnh.universalcable.UniversalCableMod;
 import com.gtnh.universalcable.UniversalConfig;
-import com.gtnh.universalcable.block.BlockUniversalCable;
+import com.gtnh.universalcable.cable.UniversalCables;
 import com.gtnh.universalcable.network.CableSize;
 import com.gtnh.universalcable.network.CableTier;
 
@@ -37,8 +37,7 @@ public final class UniversalCableRecipes {
 
         for (CableTier tier : CableTier.VALUES) {
             Materials scMat = resolveSuperconductor(tier);
-            BlockUniversalCable cableBlock = CommonProxy.CABLE_BLOCKS.get(tier);
-            if (scMat == null || cableBlock == null) continue;
+            if (scMat == null) continue;
 
             long recipeEut = Math.max(120L, tier.maxVoltage / 4L);
 
@@ -50,7 +49,7 @@ public final class UniversalCableRecipes {
                 int denseCount = denseCableCountFor(size);
                 ItemStack denseCable = AEApi.instance().definitions().parts().cableDense()
                     .stack(AEColor.Transparent, denseCount);
-                ItemStack output = new ItemStack(cableBlock, outputMult, size.ordinal());
+                ItemStack output = UniversalCables.stack(tier, size, outputMult);
 
                 GTValues.RA.stdBuilder()
                     .itemInputs(superWire, denseCable, GTUtility.getIntegratedCircuit(1))
@@ -66,7 +65,7 @@ public final class UniversalCableRecipes {
             ItemStack emitter = resolveEmitter(tier);
             ItemStack sensor = resolveSensor(tier);
             ItemStack dense4 = AEApi.instance().definitions().parts().cableDense().stack(AEColor.Transparent, 4);
-            ItemStack cable16x = new ItemStack(cableBlock, 2, CableSize.X16.ordinal());
+            ItemStack cable16x = UniversalCables.stack(tier, CableSize.X16, 2);
             ItemStack transceiverOut = new ItemStack(CommonProxy.BLOCK_WIRELESS_TRANSCEIVER, 1, tier.ordinal());
 
             if (emitter != null && sensor != null) {
@@ -82,9 +81,8 @@ public final class UniversalCableRecipes {
         }
 
         // 无线绑定器配方（IV 阶段即可制作）
-        BlockUniversalCable ivBlock = CommonProxy.CABLE_BLOCKS.get(CableTier.IV);
-        if (ivBlock != null) {
-            ItemStack ivCable = new ItemStack(ivBlock, 1, CableSize.X1.ordinal());
+        {
+            ItemStack ivCable = UniversalCables.stack(CableTier.IV, CableSize.X1, 1);
             ItemStack dense1 = AEApi.instance().definitions().parts().cableDense().stack(AEColor.Transparent, 1);
             GTValues.RA.stdBuilder()
                 .itemInputs(

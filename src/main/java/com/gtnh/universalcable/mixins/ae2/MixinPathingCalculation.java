@@ -69,7 +69,7 @@ public abstract class MixinPathingCalculation {
         IPathItem cursor = start.getControllerRoute();
         int guard = 0;
         while (cursor != null && guard++ < 65536) {
-            if (cursor instanceof GridNode node && node.getMachine() instanceof IUniversalChannelNode uNode) {
+            if (cursor instanceof GridNode node && node.getGridBlock() instanceof IUniversalChannelNode uNode) {
                 closestUniversalEntry = node;
                 Object key = uNode.getUniversalChannelGroupKey();
                 groupKey = (key != null) ? key : node;
