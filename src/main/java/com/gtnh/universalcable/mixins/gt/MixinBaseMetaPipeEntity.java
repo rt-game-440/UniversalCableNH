@@ -71,6 +71,6 @@ public abstract class MixinBaseMetaPipeEntity implements IGridHost, CablePartHos
 
     @Inject(method = "outputsEnergyTo(Lnet/minecraftforge/common/util/ForgeDirection;Z)Z", at = @At("HEAD"), cancellable = true)
     private void uc$outputWait(ForgeDirection side, boolean wait, CallbackInfoReturnable<Boolean> cir) {
-        if (getPart(side) instanceof IPartGT5Power port) cir.setReturnValue(port.outputsEnergy());
+        uc$output(side, cir);
     }
 }

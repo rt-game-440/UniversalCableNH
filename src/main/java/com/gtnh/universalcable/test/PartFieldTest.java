@@ -21,6 +21,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.Vec3;
+import net.minecraft.world.ChunkPosition;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.FakePlayerFactory;
@@ -60,8 +61,14 @@ import appeng.parts.reporting.PartStorageMonitor;
 import appeng.util.item.AEItemStack;
 import com.mojang.authlib.GameProfile;
 import gregtech.api.enums.ItemList;
+import gregtech.api.enums.Materials;
+import gregtech.api.enums.OrePrefixes;
+import gregtech.api.graphs.GenerateNodeMapPower;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.metatileentity.BaseMetaPipeEntity;
 import gregtech.api.metatileentity.implementations.MTEBasicMachine;
+import gregtech.api.metatileentity.implementations.MTECable;
+import gregtech.api.util.GTOreDictUnificator;
 
 final class PartFieldTest {
     private final WorldServer world;
@@ -162,9 +169,13 @@ final class PartFieldTest {
         return n;
     }
 
+    private int dropX(int index) { return x + index * 7; }
+
+    private int dropY() { return y + 6; }
+
     void setupDrops() {
         for (int i = 0; i < 4; i++) {
-            int px = x + i * 7, py = y + 6;
+            int px = dropX(i), py = dropY();
             for (int dx = -3; dx <= 3; dx++) {
                 for (int dz = -3; dz <= 3; dz++) world.setBlock(px + dx, py - 1, z + dz, Blocks.stone);
             }
@@ -188,18 +199,18 @@ final class PartFieldTest {
     }
 
     void burn() {
-        int py = y + 6;
-        world.func_147480_a(x, py, z, true);
-        ((IGregTechTileEntity) world.getTileEntity(x + 7, py, z)).injectEnergyUnits(UNKNOWN, 32768, 1);
-        ((IGregTechTileEntity) world.getTileEntity(x + 14, py, z)).injectEnergyUnits(UNKNOWN, 8192, 2);
-        FieldTestRunner.placeGTOrAEBlock(world, player, UniversalCables.stack(CableTier.LuV, CableSize.X1, 1), x + 22, py, z, null);
-        var low = (IGregTechTileEntity) world.getTileEntity(x + 21, py, z);
+        int py = dropY();
+        world.func_147480_a(dropX(0), py, z, true);
+        ((IGregTechTileEntity) world.getTileEntity(dropX(1), py, z)).injectEnergyUnits(UNKNOWN, 32768, 1);
+        ((IGregTechTileEntity) world.getTileEntity(dropX(2), py, z)).injectEnergyUnits(UNKNOWN, 8192, 2);
+        FieldTestRunner.placeGTOrAEBlock(world, player, UniversalCables.stack(CableTier.LuV, CableSize.X1, 1), dropX(3) + 1, py, z, null);
+        var low = (IGregTechTileEntity) world.getTileEntity(dropX(3), py, z);
         ((MTEUniversalCable) low.getMetaTileEntity()).connect(EAST);
     }
 
     void verifyDrops() {
         for (int i = 0; i < 4; i++) {
-            int px = x + i * 7, py = y + 6;
+            int px = dropX(i), py = dropY();
             var panel = AEApi.instance().definitions().parts().craftingTerminal().maybeStack(1).get();
             var wire = UniversalCables.stack(CableTier.IV, CableSize.X1, 1);
             var apple = new ItemStack(Items.apple);
@@ -375,12 +386,24 @@ final class PartFieldTest {
         ((MTEBasicMachine) sink.getMetaTileEntity()).setMainFacing(EAST);
     }
 
-    void tune(int i) {
+    enum Port {
+        ITEMS(0, 0), LIQUIDS(2, 4), GT(4, 8);
+
+        final int position, tuneTick;
+
+        Port(int position, int tuneTick) {
+            this.position = position;
+            this.tuneTick = tuneTick;
+        }
+    }
+
+    void tune(Port port) {
+        int i = port.position;
         var parts = AEApi.instance().definitions().parts();
-        var target = switch (i) {
-            case 0 -> parts.p2PTunnelItems();
-            case 2 -> parts.p2PTunnelLiquids();
-            default -> parts.p2PTunnelGregtech();
+        var target = switch (port) {
+            case ITEMS -> parts.p2PTunnelItems();
+            case LIQUIDS -> parts.p2PTunnelLiquids();
+            case GT -> parts.p2PTunnelGregtech();
         };
         var type = target.maybeStack(1).get();
         var in = ((PartP2PTunnel<?>) host(i).getPart(SOUTH)).convertToInput(player, type.copy());
@@ -389,22 +412,42 @@ final class PartFieldTest {
     }
 
     void verifyPorts(boolean rejoined) {
-        for (int i = 0; i < 6; i += 2) {
+        for (Port port : Port.values()) {
+            int i = port.position;
             var out = (PartP2PTunnel<?>) host(i + 1).getPart(SOUTH);
             check(out.isOutput() && out.getInput() == host(i).getPart(SOUTH) && out.getGridNode().isActive(), "P2P 配对 " + i);
         }
         ISidedInventory items = (ISidedInventory) host(0);
         var slots = items.getAccessibleSlotsFromSide(SOUTH.ordinal());
         check(slots.length == 27 && items.getAccessibleSlotsFromSide(NORTH.ordinal()).length == 0, "P2P 槽位 " + slots.length);
-        if (!rejoined) items.setInventorySlotContents(slots[0], new ItemStack(Items.diamond, 7));
+        var diamonds = new ItemStack(Items.diamond, 7);
+        check(items.isItemValidForSlot(slots[0], diamonds) && !items.isItemValidForSlot(999, diamonds), "槽位过滤错误");
+        if (!rejoined) items.setInventorySlotContents(slots[0], diamonds);
         var chest = (TileEntityChest) world.getTileEntity(x + 1, y, z + 1);
         check(chest.getStackInSlot(0).stackSize == 7, "物品未到达");
         IFluidHandler liquids = (IFluidHandler) host(2);
         check(liquids.fill(SOUTH, new FluidStack(FluidRegistry.WATER, 1000), true) == 1000, "流体未到达");
+        var tank = (IFluidHandler) world.getTileEntity(x + 3, y, z + 1);
+        var stored = tank.getTankInfo(NORTH)[0].fluid;
+        check(stored != null && stored.getFluid() == FluidRegistry.WATER && stored.amount == (rejoined ? 2000 : 1000),
+            "目标储罐水量错误");
         var source = (IGregTechTileEntity) host(4);
+        if (!rejoined) {
+            var wire = GTOreDictUnificator.get(OrePrefixes.wireGt01, Materials.SuperconductorIV, 1L);
+            FieldTestRunner.placeGTOrAEBlock(world, player, wire, x + 4, y, z + 1, null);
+        }
+        var pipe = (BaseMetaPipeEntity) world.getTileEntity(x + 4, y, z + 1);
+        var wire = (MTECable) pipe.getMetaTileEntity();
+        if (!rejoined) {
+            wire.connect(NORTH);
+            wire.connect(SOUTH); // 实际供电入口；只有一个连接的 GT 线是末端空节点。
+        }
+        check(wire.isConnectedAtSide(NORTH) && wire.isConnectedAtSide(SOUTH) && !wire.isConnectedAtSide(EAST)
+            && !cable(4).isConnectedAtSide(SOUTH), "GT 端口未单向接线");
+        new GenerateNodeMapPower(pipe);
         var sink = (IGregTechTileEntity) world.getTileEntity(x + 5, y, z + 1);
         long before = sink.getStoredEU();
-        long amps = source.injectEnergyUnits(SOUTH, 32, 1);
+        long amps = pipe.injectEnergyUnits(SOUTH, 32, 1);
         check(source.inputEnergyFrom(SOUTH) && amps == 1 && sink.getStoredEU() > before,
             "GT P2P 输入=" + source.inputEnergyFrom(SOUTH) + " 输出=" + ((IGregTechTileEntity) host(5)).outputsEnergyTo(SOUTH)
                 + " 机器允许=" + sink.inputEnergyFrom(NORTH) + " 实传=" + amps + "A EU=" + before + " -> " + sink.getStoredEU());
@@ -475,6 +518,6 @@ final class PartFieldTest {
         viewer.inventoryContainer.detectAndSendChanges();
         world.setBlock(px, y - 2, z + 3, Blocks.glass);
         viewer.playerNetServerHandler.setPlayerLocation(px + .5, y - 1, z + 3.25, 180, 3);
-        FieldTestRunner.partCamera = new int[] { px, y, z };
+        FieldTestRunner.partCamera = new ChunkPosition(px, y, z);
     }
 }

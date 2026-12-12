@@ -1,8 +1,12 @@
 package com.gtnh.universalcable.ae2;
 
+import java.util.ArrayList;
+
+import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtnh.universalcable.UniversalCableMod;
@@ -76,6 +80,30 @@ public final class CableParts extends CableBusContainer {
             UniversalCableMod.LOG.warn("Cannot connect AE part at " + getLocation(), e);
             return false;
         }
+    }
+
+    /** 火方块会立即销毁原地的物品实体。优先在相邻空格静止掉落；完全封闭时保留掉落而不点火。 */
+    public boolean evacuateBeforeFire() {
+        if (isEmpty()) return true;
+        var base = cable.getBaseMetaTileEntity();
+        World world = base.getWorld();
+        for (ForgeDirection dir : ForgeDirection.VALID_DIRECTIONS) {
+            if (dir == ForgeDirection.UP) continue; // 正上方会落回火里
+            int x = base.getXCoord() + dir.offsetX;
+            int y = base.getYCoord() + dir.offsetY;
+            int z = base.getZCoord() + dir.offsetZ;
+            if (!world.blockExists(x, y, z) || !world.isAirBlock(x, y, z)) continue;
+            var drops = getDrops(new ArrayList<>());
+            cable.clearParts();
+            for (ItemStack stack : drops) {
+                if (stack == null || stack.stackSize <= 0) continue;
+                EntityItem item = new EntityItem(world, x + .5, y + .5, z + .5, stack.copy());
+                item.motionX = item.motionY = item.motionZ = 0;
+                world.spawnEntityInWorld(item);
+            }
+            return true;
+        }
+        return false;
     }
 
     public void updateLight() {

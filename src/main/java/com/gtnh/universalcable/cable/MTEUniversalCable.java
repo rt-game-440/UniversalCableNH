@@ -9,7 +9,6 @@ import java.util.HashSet;
 import java.util.List;
 
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
@@ -216,6 +215,10 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
         return parts != null && side != null && parts.getPart(side) != null;
     }
 
+    public boolean hasGtPort(ForgeDirection side) {
+        return hasPart(side) && parts.getPart(side) instanceof IPartGT5Power;
+    }
+
     public boolean blockedForConnection(ForgeDirection side) {
         return hasPart(side) || getBaseMetaTileEntity().hasCoverAtSide(side);
     }
@@ -381,6 +384,11 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
     @Override
     public int[] getAccessibleSlotsFromSide(int side) {
         return parts == null ? GTValues.emptyIntArray : parts.inventory.getAccessibleSlotsFromSide(side);
+    }
+
+    @Override
+    public boolean isItemValidForSlot(int slot, ItemStack stack) {
+        return slot >= 0 && slot < getSizeInventory() && parts.inventory.isItemValidForSlot(slot, stack);
     }
 
     @Override
@@ -666,35 +674,12 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
         if (burnedOut || base == null || !isServer()) return;
         burnedOut = true;
         energyNetwork = null;
-        if (UniversalConfig.enableBurnoutFireEffect && evacuateParts(base)) {
+        if (UniversalConfig.enableBurnoutFireEffect && (parts == null || parts.evacuateBeforeFire())) {
             base.setToFire();
         } else {
             base.getWorld()
                 .setBlockToAir(base.getXCoord(), base.getYCoord(), base.getZCoord());
         }
-    }
-
-    /** 火方块会立即销毁原地的物品实体。优先在相邻空格静止掉落；完全封闭时保留掉落而不点火。 */
-    private boolean evacuateParts(IGregTechTileEntity base) {
-        if (parts == null || parts.isEmpty()) return true;
-        World world = base.getWorld();
-        for (ForgeDirection dir : ForgeDirection.VALID_DIRECTIONS) {
-            if (dir == ForgeDirection.UP) continue; // 正上方会落回火里
-            int x = base.getXCoord() + dir.offsetX;
-            int y = base.getYCoord() + dir.offsetY;
-            int z = base.getZCoord() + dir.offsetZ;
-            if (!world.blockExists(x, y, z) || !world.isAirBlock(x, y, z)) continue;
-            var drops = parts.getDrops(new ArrayList<>());
-            clearParts();
-            for (ItemStack stack : drops) {
-                if (stack == null || stack.stackSize <= 0) continue;
-                EntityItem item = new EntityItem(world, x + .5, y + .5, z + .5, stack.copy());
-                item.motionX = item.motionY = item.motionZ = 0;
-                world.spawnEntityInWorld(item);
-            }
-            return true;
-        }
-        return false;
     }
 
     @Override

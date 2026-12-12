@@ -20,6 +20,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.ChunkCoordinates;
+import net.minecraft.world.ChunkPosition;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.FakePlayerFactory;
@@ -65,7 +66,7 @@ public final class FieldTestRunner {
     /** 客户端截图目标：手持剪线钳看向的万用线缆坐标；截图完成后由客户端置 {@link #screenshotsDone}。 */
     public static volatile int[] camera;
     public static volatile boolean screenshotsDone;
-    public static volatile int[] partCamera;
+    public static volatile ChunkPosition partCamera;
     public static volatile boolean openedPart;
 
     private enum Stage {
@@ -188,7 +189,9 @@ public final class FieldTestRunner {
             }
             case POWER -> {
                 if (counter == 0) safeRun("T18_BURN", () -> parts(world).burn());
-                if (counter == 0 || counter == 4 || counter == 8) safeRun("T21_TUNE", () -> ports(world).tune(counter / 2));
+                for (var port : PartFieldTest.Port.values()) {
+                    if (counter == port.tuneTick) safeRun("T21_TUNE", () -> ports(world).tune(port));
+                }
                 safeRun("T4_INJECT", () -> inject(world, powerEntry));
                 safeRun("T9_INJECT", () -> inject(world, wirelessHub));
                 if (++counter >= 20) stage = Stage.VERIFY_POWER;

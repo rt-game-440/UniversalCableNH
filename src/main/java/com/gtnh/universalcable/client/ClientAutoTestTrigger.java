@@ -94,12 +94,12 @@ public final class ClientAutoTestTrigger {
                 FieldTestRunner.screenshotsDone = true;
             }
         }
-        int[] pos = FieldTestRunner.partCamera;
+        var pos = FieldTestRunner.partCamera;
         if (pos != null && client.thePlayer != null) {
             if (!captureFrame()) cameraTicks++;
             if (cameraTicks == 55) {
                 var hit = client.objectMouseOver;
-                if (hit != null && hit.blockX == pos[0] && hit.blockY == pos[1] && hit.blockZ == pos[2]) {
+                if (hit != null && hit.blockX == pos.chunkPosX && hit.blockY == pos.chunkPosY && hit.blockZ == pos.chunkPosZ) {
                     client.playerController.onPlayerRightClick(client.thePlayer, client.theWorld, null,
                         hit.blockX, hit.blockY, hit.blockZ, hit.sideHit, hit.hitVec);
                 }
