@@ -85,6 +85,8 @@ out/
 *.cmd
 *.ps1
 !scripts/run_fieldtest.ps1
+!scripts/launch_client.ps1
+!scripts/javap_dep.ps1
 *.psm1
 *.psd1
 

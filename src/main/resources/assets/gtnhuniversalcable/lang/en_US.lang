@@ -60,3 +60,39 @@ uc.io.none=Unpainted
 uc.io.sides0=AE connection: front only
 uc.io.sides1=AE connection: all sides
 uc.io.back=Back to ME Universal IO Hatch (Esc)
+
+# Universal Upgrade Tool
+item.universal_upgrade_tool.name=Universal Upgrade Tool
+tooltip.gtnhuniversalcable.upgrader_usage=RClick universal cable or wireless transceiver to batch-upgrade without interruption
+tooltip.gtnhuniversalcable.upgrader_me_hint=Sneak+RClick ME Security Terminal (or encode in it) to link a remote ME network
+tooltip.gtnhuniversalcable.upgrader_bound=Linked to remote ME network
+tooltip.gtnhuniversalcable.upgrader_unbound=No remote ME linked (still uses target ME or inventory wireless terminal)
+
+gui.gtnhuniversalcable.upgrader.title_cable=Universal Upgrader - Cable Line
+gui.gtnhuniversalcable.upgrader.title_wireless=Universal Upgrader - Wireless [%s]
+gui.gtnhuniversalcable.upgrader.title_wireless_single=Universal Upgrader - Single Transceiver
+gui.gtnhuniversalcable.upgrader.summary_simple=Current: %s · %d node(s)
+gui.gtnhuniversalcable.upgrader.summary_wireless=Current: %s · Online %d + Unloaded %d = %d
+gui.gtnhuniversalcable.upgrader.select_tier=Select target voltage tier (* = current):
+gui.gtnhuniversalcable.upgrader.already_tier=Already at %s tier
+gui.gtnhuniversalcable.upgrader.need_item=Required: %s x %d
+gui.gtnhuniversalcable.upgrader.creative_free=Creative Mode: free seamless upgrade
+gui.gtnhuniversalcable.upgrader.no_change=Select a different target tier
+gui.gtnhuniversalcable.upgrader.stock_ok=Bag: %d | ME: %d | Ready
+gui.gtnhuniversalcable.upgrader.stock_missing=Bag: %d | ME: %d | Missing: %d
+gui.gtnhuniversalcable.upgrader.downgrade_warn=Warning: Target tier is lower; ensure supply voltage fits
+gui.gtnhuniversalcable.upgrader.return_preview=Returns: %s tier item x %d
+gui.gtnhuniversalcable.upgrader.me_sources=Available ME networks: %d
+gui.gtnhuniversalcable.upgrader.btn_confirm=Seamless Switch to %s (%d)
+gui.gtnhuniversalcable.upgrader.btn_missing=Missing %d item(s)
+gui.gtnhuniversalcable.upgrader.btn_same=Already at selected tier
+gui.gtnhuniversalcable.upgrader.btn_denied=No permission
+gui.gtnhuniversalcable.upgrader.footer_hint=Tip: Sneak+RClick ME Security Terminal to link remote ME
+
+msg.gtnhuniversalcable.upgrader.me_bound=Upgrade tool linked to ME network
+msg.gtnhuniversalcable.upgrade.invalid_target=Target is no longer a valid universal cable or transceiver
+msg.gtnhuniversalcable.upgrade.no_permission=You do not have permission to upgrade this target
+msg.gtnhuniversalcable.upgrade.already_tier=All nodes are already at %s tier
+msg.gtnhuniversalcable.upgrade.missing=Upgrade cancelled! Missing %s x %d (need %d, bag %d, ME %d)
+msg.gtnhuniversalcable.upgrade.success_creative=Seamlessly switched %d node(s) to %s tier (Creative)
+msg.gtnhuniversalcable.upgrade.success=Seamlessly switched %d node(s) to %s tier! Used (bag %d / ME %d), returned (bag %d / ME %d / dropped %d)

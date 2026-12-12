@@ -12,6 +12,7 @@ import java.util.UUID;
 
 import com.gtnh.universalcable.UniversalCableMod;
 import com.gtnh.universalcable.network.CableNetworkManager;
+import com.gtnh.universalcable.network.CableTier;
 import com.gtnh.universalcable.network.ICableNode;
 import com.gtnh.universalcable.network.UniversalEnergyNetwork;
 import com.gtnh.universalcable.tile.TileEntityWirelessTransceiver;
@@ -51,6 +52,8 @@ public final class WirelessNetworkManager {
         pendingInitNodes.clear();
         for (TileEntityWirelessTransceiver node : batch) {
             if (node.isNodeValid()) {
+                // 若节点处于未加载期间整组频道已一键升级，先静默升级至目标等级再入网，杜绝混压烧毁。
+                node.applyPendingUpgradeIfNeeded();
                 node.getInternalGridNode();
                 if (node.getChannelId() != null) {
                     registerNode(node.getChannelId(), node);
@@ -83,6 +86,26 @@ public final class WirelessNetworkManager {
     public int getOnlineNodeCount(UUID channelId) {
         WirelessRuntimeGroup group = groups.get(channelId);
         return group != null ? group.nodes.size() : 0;
+    }
+
+    public List<TileEntityWirelessTransceiver> getOnlineNodes(UUID channelId) {
+        WirelessRuntimeGroup group = groups.get(channelId);
+        if (group == null) return Collections.emptyList();
+        List<TileEntityWirelessTransceiver> list = new ArrayList<>();
+        for (TileEntityWirelessTransceiver node : group.nodes) {
+            if (node.isNodeValid()) {
+                list.add(node);
+            }
+        }
+        return list;
+    }
+
+    /** 原地原子刷新无线频道运行期电网的电压等级，不中断 AE2 星型连接与电力传输。 */
+    public void atomicUpgradeGroupTier(UUID channelId, CableTier targetTier) {
+        WirelessRuntimeGroup group = groups.get(channelId);
+        if (group != null && targetTier != null) {
+            group.energyNetwork.atomicUpdateTier(targetTier);
+        }
     }
 
     public List<String> getOnlineNodeDescriptions(UUID channelId) {

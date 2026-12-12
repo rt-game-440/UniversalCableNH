@@ -24,7 +24,7 @@ import appeng.parts.layers.LayerISidedInventory;
 /** 侧面仍由 AE 原生容器管理，唯独中心节点由 GT 线缆提供。 */
 public final class CableParts extends CableBusContainer {
 
-    private final MTEUniversalCable cable;
+    private MTEUniversalCable cable;
     private int light;
     // 原生层为多个接口/P2P 的槽位分配不重叠的索引，邻居变化时重算出口大小。
     public final LayerISidedInventory inventory = new LayerISidedInventory() {
@@ -35,6 +35,11 @@ public final class CableParts extends CableBusContainer {
     public CableParts(MTEUniversalCable cable) {
         super((IPartHost) cable.getBaseMetaTileEntity());
         this.cable = cable;
+    }
+
+    /** 原地热升级线缆时重新绑定宿主 MTE，不销毁任何已挂载部件或 AE2 连接。 */
+    public void rebind(MTEUniversalCable newCable) {
+        this.cable = newCable;
     }
 
     @Override

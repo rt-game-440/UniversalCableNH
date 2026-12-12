@@ -25,6 +25,7 @@ import net.minecraftforge.fluids.FluidTankInfo;
 import net.minecraftforge.fluids.IFluidHandler;
 
 import com.gtnh.universalcable.UniversalConfig;
+import com.gtnh.universalcable.ae2.CableGridBlock;
 import com.gtnh.universalcable.ae2.CableParts;
 import com.gtnh.universalcable.ae2.IUniversalChannelNode;
 import com.gtnh.universalcable.ae2.UniversalChannelStats;
@@ -99,6 +100,7 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
 
     private static final String TAG_PARTS = "uc_parts";
     private CableParts parts;
+    private CableGridBlock gridBlock;
     private IGridNode gridNode;
     private NBTTagCompound pendingGridData;
     private int ownerId = -1;
@@ -270,6 +272,62 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
         return security.isAvailable() || ownerId == AEApi.instance().registries().players().getID(player);
     }
 
+    /** 检查玩家是否有权升级该线缆（若接入带安全终端的 ME 网络则校验 BUILD 权限，未连安全网络时仅校验方块权限）。 */
+    public boolean canUpgrade(EntityPlayer player) {
+        if (player == null || !Platform.hasPermissions(getLocation(), player)) return false;
+        IGridNode node = getGridNode(ForgeDirection.UNKNOWN);
+        if (node != null && node.getGrid() != null) {
+            ISecurityGrid security = node.getGrid().getCache(ISecurityGrid.class);
+            if (security != null && security.isAvailable() && !security.hasPermission(player, SecurityPermissions.BUILD)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 原地零中断热替换至目标等级标准线缆：
+     * 完整保留 {@link BaseMetaPipeEntity}、连接面、GT 覆盖板、染色、侧面 AE 部件与 AE2 {@link IGridNode}，
+     * 绝不销毁节点或触发断连。调用方需在整串替换后原子刷新共享 {@link UniversalEnergyNetwork}。
+     */
+    public MTEUniversalCable hotSwapToTier(CableTier targetTier, UniversalEnergyNetwork sharedNet) {
+        IGregTechTileEntity base = getBaseMetaTileEntity();
+        if (base == null || !isServer() || burnedOut) return this;
+
+        int newId = UniversalCables.id(targetTier, UniversalCables.STANDARD);
+        MTEUniversalCable next = (MTEUniversalCable) UniversalCables.get(targetTier, UniversalCables.STANDARD)
+            .newMetaEntity(base);
+
+        next.mConnections = this.mConnections;
+        next.gridBlock = this.gridBlock;
+        next.gridNode = this.gridNode;
+        next.pendingGridData = this.pendingGridData;
+        next.ownerId = this.ownerId;
+        next.group = this.group;
+        next.parts = this.parts;
+        next.energyNetwork = sharedNet;
+
+        if (next.gridBlock != null) next.gridBlock.rebind(next);
+        if (next.parts != null) next.parts.rebind(next);
+
+        // 清空旧实例持有的共享状态引用，避免后续误触发释放。
+        this.gridBlock = null;
+        this.gridNode = null;
+        this.pendingGridData = null;
+        this.group = null;
+        this.parts = null;
+        this.energyNetwork = null;
+
+        base.setMetaTileID((short) newId);
+        next.setBaseMetaTileEntity(base);
+        base.markDirty();
+        base.issueTileUpdate();
+        base.getWorld().markBlockForUpdate(base.getXCoord(), base.getYCoord(), base.getZCoord());
+        next.wake();
+        CableNetworkManager.INSTANCE.replacePendingRebuild(this, next);
+        return next;
+    }
+
     @Override
     public void onLeftclick(IGregTechTileEntity base, EntityPlayer player) {
         // GT 潜行左键换线直接替换 MTE，不触发 breakBlock。先拆部件再换线，避免吞掉库存。
@@ -358,6 +416,10 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
     @Override
     public boolean onRightclick(IGregTechTileEntity base, EntityPlayer player, ForgeDirection side,
         float x, float y, float z) {
+        ItemStack held = player != null ? player.getCurrentEquippedItem() : null;
+        if (held != null && held.getItem() instanceof com.gtnh.universalcable.item.ItemUniversalUpgrader) {
+            return false;
+        }
         if (parts != null && parts.activate(player, Vec3.createVectorHelper(x, y, z))) return true;
         return super.onRightclick(base, player, side, x, y, z);
     }
@@ -747,7 +809,8 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
 
     private void ensureGridNode() {
         if (gridNode != null || !isServer()) return;
-        gridNode = AEApi.instance().createGridNode(this);
+        if (gridBlock == null) gridBlock = new CableGridBlock(this);
+        gridNode = AEApi.instance().createGridNode(gridBlock);
         if (pendingGridData != null && pendingGridData.hasKey(TAG_GRID)) gridNode.loadFromNBT(TAG_GRID, pendingGridData);
         pendingGridData = null;
         if (ownerId >= 0) gridNode.setPlayerID(ownerId);
@@ -760,6 +823,7 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
             gridNode.destroy();
             gridNode = null;
         }
+        gridBlock = null;
     }
 
     // ==================== 由 BaseMetaPipeEntity Mixin 转交的 IGridHost ====================

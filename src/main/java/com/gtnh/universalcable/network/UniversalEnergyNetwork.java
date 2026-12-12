@@ -88,6 +88,32 @@ public class UniversalEnergyNetwork {
     }
 
     /**
+     * 原地原子替换节点集合与网络电压等级（用于一键无损热升级）：
+     * 保留 {@link #residualEU}、吞吐统计与轮询游标，且不触发混接烧线。
+     */
+    public void atomicReplaceNodesAndTier(Collection<? extends ICableNode> newNodes, CableTier newTier) {
+        nodes.clear();
+        if (newNodes != null) {
+            for (ICableNode node : newNodes) {
+                if (node != null && node.isNodeValid()) {
+                    nodes.add(node);
+                }
+            }
+        }
+        this.networkTier = newTier;
+        this.endpointsDirty = true;
+    }
+
+    /**
+     * 原地原子更新网络电压等级（用于无线收发器组无损热升级，节点对象本身不变）。
+     */
+    public void atomicUpdateTier(CableTier newTier) {
+        if (newTier != null) {
+            this.networkTier = newTier;
+        }
+    }
+
+    /**
      * 将一批相连节点加入网络，并立即执行混接电压校验：
      * 若存在不同电压等级，烧毁所有低于最高电压的线缆，只留下最高电压一方。
      *

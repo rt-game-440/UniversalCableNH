@@ -92,9 +92,59 @@ def gen_linker_texture(path: str) -> None:
     write_png(path, 16, 16, px)
 
 
+def gen_upgrader_texture(path: str) -> None:
+    # 16x16 万用升级工具纹理（深金属手柄 + 发光青蓝向上升级箭头与能量环）
+    px = [(0, 0, 0, 0)] * (16 * 16)
+
+    def put(x: int, y: int, rgba: tuple[int, int, int, int]) -> None:
+        if 0 <= x < 16 and 0 <= y < 16:
+            px[y * 16 + x] = rgba
+
+    dark = (48, 56, 70, 255)
+    mid = (118, 130, 150, 255)
+    light = (182, 196, 214, 255)
+    cyan_glow = (72, 232, 255, 255)
+    cyan_core = (210, 250, 255, 255)
+    gold = (255, 196, 68, 255)
+
+    # 斜向科技手柄（左下到中段）
+    for i in range(7):
+        x = 2 + i
+        y = 13 - i
+        put(x, y, mid)
+        put(x + 1, y, dark)
+        put(x, y - 1, light)
+    put(2, 13, dark)
+    put(3, 14, dark)
+    put(1, 12, dark)
+
+    # 顶部升级能量头（右上六角框 + 向上升级箭头）
+    for y in range(2, 10):
+        for x in range(6, 14):
+            dx = abs(x - 9.5)
+            dy = abs(y - 5.5)
+            if max(dx, dy) == 3.5 and (dx + dy) <= 6.0:
+                put(x, y, dark)
+            elif max(dx, dy) <= 2.5:
+                put(x, y, (34, 48, 66, 255))
+
+    # 亮青色向上箭头
+    for x, y in ((9, 3), (10, 3), (8, 4), (9, 4), (10, 4), (11, 4), (9, 5), (10, 5), (9, 6), (10, 6), (9, 7), (10, 7)):
+        put(x, y, cyan_glow)
+    for x, y in ((9, 4), (10, 4), (9, 5), (10, 5)):
+        put(x, y, cyan_core)
+
+    # 金色指示灯节点
+    put(6, 9, gold)
+    put(7, 8, gold)
+
+    write_png(path, 16, 16, px)
+
+
 if __name__ == "__main__":
     base = "src/main/resources/assets/gtnhuniversalcable/textures"
     gen_cable_textures(f"{base}/blocks")
     gen_transceiver_texture(f"{base}/blocks/wireless_transceiver.png")
     gen_linker_texture(f"{base}/items/wireless_linker.png")
-    print("Generated cable, transceiver and linker textures.")
+    gen_upgrader_texture(f"{base}/items/universal_upgrader.png")
+    print("Generated cable, transceiver, linker and upgrader textures.")

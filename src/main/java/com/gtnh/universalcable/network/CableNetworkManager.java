@@ -50,6 +50,39 @@ public final class CableNetworkManager {
         if (cable != null) pendingRebuild.add(cable);
     }
 
+    public void replacePendingRebuild(MTEUniversalCable oldCable, MTEUniversalCable newCable) {
+        if (oldCable != null && pendingRebuild.remove(oldCable) && newCable != null) {
+            pendingRebuild.add(newCable);
+        }
+    }
+
+    /** 收集与 seed 双向相连的整串已加载万用线缆（与电网洪泛规则一致）。 */
+    public List<MTEUniversalCable> collectConnectedCables(MTEUniversalCable seed) {
+        if (seed == null || !seed.isNodeValid()) return Collections.emptyList();
+        final int maxNodes = 65536;
+        Set<MTEUniversalCable> component = new LinkedHashSet<>();
+        Queue<MTEUniversalCable> queue = new ArrayDeque<>();
+        component.add(seed);
+        queue.add(seed);
+        while (!queue.isEmpty() && component.size() < maxNodes) {
+            MTEUniversalCable current = queue.poll();
+            IGregTechTileEntity base = current.getBaseMetaTileEntity();
+            if (base == null) continue;
+            for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+                if (!current.isConnectedAtSide(side)) continue;
+                if (base.getTileEntityAtSide(side) instanceof IGregTechTileEntity other
+                    && other.getMetaTileEntity() instanceof MTEUniversalCable next
+                    && next.isConnectedAtSide(side.getOpposite())
+                    && next.isNodeValid()
+                    && component.add(next)) {
+                    queue.add(next);
+                    if (component.size() >= maxNodes) break;
+                }
+            }
+        }
+        return new ArrayList<>(component);
+    }
+
     public void markGtTopologyChanged() {
         MinecraftServer server = MinecraftServer.getServer();
         if (server != null) gtTopologyStamp = server.getTickCounter();
