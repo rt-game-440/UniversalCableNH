@@ -6,4 +6,6 @@ package com.gtnh.universalcable.ae2;
 public interface IGridConnectionAccessor {
 
     int uc$getPendingUsedChannels();
+
+    void uc$setPendingUsedChannels(int channels);
 }

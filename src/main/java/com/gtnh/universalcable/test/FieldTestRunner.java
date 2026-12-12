@@ -215,6 +215,7 @@ public final class FieldTestRunner {
                 safeRun("T49_UPGRADE_SETUP", () -> upgrade(world).setup());
                 safeRun("T30_SETUP_GLASS", () -> branch(world, false).setupBranch(false));
                 safeRun("T30_SETUP_DENSE", () -> branch(world, true).setupBranch(true));
+                safeRun("T50_SETUP", () -> pathing(world).setup());
                 counter = 0;
                 waitTicks = 25; // GT 机器 mTickTimer 需超过 20 才开始收电
                 stage = Stage.POWER;
@@ -233,6 +234,13 @@ public final class FieldTestRunner {
                 for (var port : PartFieldTest.Port.values()) {
                     if (counter == port.tuneTick) safeRun("T21_TUNE", () -> ports(world).tune(port));
                 }
+                if (counter % 3 == 2 && counter <= 14) {
+                    int step = counter / 3;
+                    safeRun("T52_INCREMENTAL_PATHING", () -> {
+                        String detail = pathing(world).incrementalStep(step);
+                        if (detail != null) pass("T52_INCREMENTAL_PATHING", detail);
+                    });
+                }
                 safeRun("T4_INJECT", () -> inject(world, powerEntry));
                 safeRun("T9_INJECT", () -> inject(world, wirelessHub));
                 if (++counter >= 20) stage = Stage.VERIFY_POWER;
@@ -244,6 +252,9 @@ public final class FieldTestRunner {
                 stage = Stage.VERIFY_AE;
             }
             case VERIFY_AE -> {
+                safeRun("T50_PATHING_PERF", () -> pass("T50_PATHING_PERF", pathing(world).measure()));
+                safeRun("T51_DOWNSTREAM_AE_CABLE", () -> pass("T51_DOWNSTREAM_AE_CABLE", pathing(world).verifyDownstream()));
+                safeRun("T50_TEARDOWN", () -> pathing(world).teardown());
                 safeRun("T18_DROPS", () -> {
                     parts(world).verifyDrops();
                     pass("T18_DROPS", "旧线挖拆掉落新版，过压及混压退还部件和库存，高电流下部件与库存原位保留");
@@ -416,6 +427,10 @@ public final class FieldTestRunner {
 
     private PartFieldTest branch(WorldServer world, boolean dense) {
         return new PartFieldTest(world, ox, oy + 12, dense ? oz - 28 : oz - 24);
+    }
+
+    private PathingBenchFieldTest pathing(WorldServer world) {
+        return new PathingBenchFieldTest(world, ox - PathingBenchFieldTest.LENGTH / 2, oy + 20, oz - 60);
     }
 
     private PartFieldTest parts(WorldServer world) {

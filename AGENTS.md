@@ -6,5 +6,7 @@
 - **构建与验证**:
   - 最小构建与单测：`.\gradlew.bat test build --no-daemon`
   - 实机自动化回归：`scripts/run_fieldtest.ps1`（需先关闭运行中的测试客户端）
+  - 实机性能剖析：`scripts/run_fieldtest.ps1 -ExtraJvmArgs "-XX:StartFlightRecording=filename=<路径>.jfr,settings=profile,dumponexit=true"`，再用实例 JRE 的 `jfr print --events jdk.ExecutionSample` 汇总；T50 为 AE2 寻路耗时基准（万用 vs 原版致密，耗时比上限 1.5）
+  - AE2 寻路性能复测：`scripts/run_pathing_bench.ps1 [-Rounds 3] [-SkipBuild] [-Jfr]`，多轮跑实机回归并汇总 T50（完整寻路，万用 vs 原版致密）与 T52（叶子设备增量更新 vs 完整重算）到 `logs/pathing-bench/<时间>.md`；结论与历史数据见 `docs/ae2-pathing-performance.md`
   - 部署并启动试玩客户端：`scripts/launch_client.ps1`
 - **历史审查记录**: 架构与审查基线见 `docs/phase-3-review.md`、`docs/phase-4-review.md`。
