@@ -15,11 +15,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.gtnh.universalcable.ae2.IUniversalChannelNode;
+import com.gtnh.universalcable.ae2.IUniversalPathNode;
 import com.gtnh.universalcable.ae2.UniversalChannelStats;
 
 import appeng.api.networking.GridFlags;
 import appeng.me.GridNode;
-import appeng.me.pathfinding.IPathItem;
 import appeng.me.pathfinding.PathingCalculation;
 
 /**
@@ -29,6 +29,7 @@ import appeng.me.pathfinding.PathingCalculation;
  *   <li>挂载在该万用线缆/无线网络后的任意数量 AE 设备均可直接获得频道在线</li>
  *   <li>所有设备处于同一个原生 AE IGrid 中，自动合成/存储/终端 100% 兼容</li>
  * </ul>
+ * 设备所属的万用入口由 {@link MixinGridNode} 在广度优先遍历时逐层继承，每台设备的分配为 O(1)。
  */
 @Mixin(value = PathingCalculation.class, remap = false)
 public abstract class MixinPathingCalculation {
@@ -63,25 +64,13 @@ public abstract class MixinPathingCalculation {
             return;
         }
 
-        // 沿 BFS 树向控制器回溯，找到离控制器最近的万用线缆入口节点
-        GridNode closestUniversalEntry = null;
-        Object groupKey = null;
-        IPathItem cursor = start.getControllerRoute();
-        int guard = 0;
-        while (cursor != null && guard++ < 65536) {
-            if (cursor instanceof GridNode node && node.getGridBlock() instanceof IUniversalChannelNode uNode) {
-                closestUniversalEntry = node;
-                Object key = uNode.getUniversalChannelGroupKey();
-                groupKey = (key != null) ? key : node;
-            }
-            IPathItem next = cursor.getControllerRoute();
-            if (next == cursor) break;
-            cursor = next;
-        }
-
-        if (closestUniversalEntry == null || groupKey == null) {
+        // 离控制器最近的万用入口（不含设备自身）
+        GridNode entry = ((IUniversalPathNode) start).uc$getUniversalEntry();
+        if (entry == null || entry == start) {
             return;
         }
+        Object key = ((IUniversalChannelNode) entry.getGridBlock()).getUniversalChannelGroupKey();
+        Object groupKey = key != null ? key : entry;
 
         if (uc$failedGroups.contains(groupKey)) {
             cir.setReturnValue(false);
@@ -93,7 +82,7 @@ public abstract class MixinPathingCalculation {
             uc$allocatingEntry = true;
             boolean granted;
             try {
-                granted = tryUseChannel(closestUniversalEntry);
+                granted = tryUseChannel(entry);
             } finally {
                 uc$allocatingEntry = false;
             }
@@ -104,7 +93,7 @@ public abstract class MixinPathingCalculation {
                 return;
             }
             // 入口节点本身只作为 1 个频道载体，不额外把自己算作需要频道的终端设备
-            channelNodes.remove(closestUniversalEntry);
+            channelNodes.remove(entry);
             uc$allocatedGroups.add(groupKey);
         }
 

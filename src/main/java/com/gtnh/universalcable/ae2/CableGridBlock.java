@@ -56,6 +56,11 @@ public final class CableGridBlock implements IGridBlock, IUniversalChannelNode {
     }
 
     @Override
+    public boolean hasFlag(GridFlags flag) {
+        return cable.hasFlag(flag);
+    }
+
+    @Override
     public boolean isWorldAccessible() {
         return cable.isWorldAccessible();
     }

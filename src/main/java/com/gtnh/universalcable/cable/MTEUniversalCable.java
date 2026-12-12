@@ -860,6 +860,12 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
         return EnumSet.of(GridFlags.DENSE_CAPACITY);
     }
 
+    /** AE2 寻路每个节点都要多次查询标志，避免每次分配新的 EnumSet。 */
+    @Override
+    public boolean hasFlag(GridFlags flag) {
+        return flag == GridFlags.DENSE_CAPACITY;
+    }
+
     @Override
     public boolean isWorldAccessible() {
         return true;

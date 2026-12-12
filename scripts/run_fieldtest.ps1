@@ -1,8 +1,10 @@
-﻿param(
+param(
     [string]$PrismRoot = $env:PRISM_ROOT,
     [string]$InstanceName = "GTNH-2.9.0-FieldTest",
     [int]$TimeoutSeconds = 360,
-    [switch]$IOReport
+    [switch]$IOReport,
+    # 额外 JVM 参数，例如 -XX:StartFlightRecording=filename=...jfr 用于性能剖析
+    [string]$ExtraJvmArgs = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -71,7 +73,7 @@ $OriginalCfgBytes = [IO.File]::ReadAllBytes($InstanceCfg)
 $OriginalCfgContent = Get-Content $InstanceCfg -Raw -Encoding UTF8
 $EscapedReport = $ReportFile -replace "\\", "/"
 $SaveName = "uc-autotest-" + [guid]::NewGuid().ToString("N")
-$AutoTestFlag = "-Dgtnhuniversalcable.autotest=true -Dgtnhuniversalcable.autotest.report=$EscapedReport -Dgtnhuniversalcable.autotest.save=$SaveName"
+$AutoTestFlag = "-Dgtnhuniversalcable.autotest=true -Dgtnhuniversalcable.autotest.report=$EscapedReport -Dgtnhuniversalcable.autotest.save=$SaveName $ExtraJvmArgs".Trim()
 
 try {
     if ($OriginalCfgContent -match 'JvmArgs="(.*)"') {
@@ -140,10 +142,19 @@ try {
             ForEach-Object { Write-Host $_.Line }
     }
 
+    # AE2 频道分配内部错误：万用线缆下游接原版线缆时不应出现
+    $AeChannelErrors = @()
+    if (Test-Path $FmlLog) {
+        $AeChannelErrors = @(Select-String -Path $FmlLog -Pattern "Internal channel assignment error")
+    }
+    Write-Host "[FieldTest] AE2 internal channel assignment errors: $($AeChannelErrors.Count)"
+    $AeChannelErrors | Select-Object -First 3 | ForEach-Object { Write-Host $_.Line }
+
     if ($ReportSeen) {
         Write-Host "================ FIELD TEST REPORT ================"
         Get-Content $ReportFile -Encoding UTF8
         if (-not (Select-String -Path $ReportFile -Pattern 'SUMMARY: \d+ PASSED, 0 FAILED')) { exit 1 }
+        if ($AeChannelErrors.Count -gt 0) { exit 1 }
         Write-Host "==================================================="
     } else {
         Write-Host "[FieldTest] No report generated within $TimeoutSeconds seconds."
