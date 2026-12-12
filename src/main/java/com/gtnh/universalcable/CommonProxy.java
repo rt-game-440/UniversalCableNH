@@ -7,6 +7,7 @@ import net.minecraftforge.common.MinecraftForge;
 import com.gtnh.universalcable.ae2.UniversalChannelStats;
 import com.gtnh.universalcable.cable.CablePlacementHandler;
 import com.gtnh.universalcable.cable.UniversalCables;
+import com.gtnh.universalcable.hatch.UniversalIO;
 import com.gtnh.universalcable.block.BlockWirelessTransceiver;
 import com.gtnh.universalcable.block.ItemBlockWirelessTransceiver;
 import com.gtnh.universalcable.item.ItemWirelessLinker;
@@ -64,6 +65,7 @@ public class CommonProxy {
     public void init(FMLInitializationEvent event) {
         // GT 已在自身 preInit/init 阶段完成 MetaTileEntity 注册，此处再占用万用线缆的 ID
         UniversalCables.register();
+        UniversalIO.register();
         if (Loader.isModLoaded("Waila")) {
             FMLInterModComms.sendMessage(
                 "Waila",
@@ -74,6 +76,7 @@ public class CommonProxy {
 
     public void postInit(FMLPostInitializationEvent event) {
         UniversalCableRecipes.registerRecipes();
+        UniversalIO.recipe();
     }
 
     public void serverStarting(FMLServerStartingEvent event) {

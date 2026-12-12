@@ -11,6 +11,7 @@ public final class UniversalConfig {
     public static boolean enableRFOutput = true;
     public static double wirelessIdlePowerAE = 2.0;
     public static int cableMteIdBase = 32100;
+    public static int ioHatchId = 32140;
 
     private UniversalConfig() {}
 
@@ -42,6 +43,7 @@ public final class UniversalConfig {
                 0.0F,
                 10000.0F,
                 "每个无线万用收发器的基础 AE 静态耗电（AE/t）。");
+            ioHatchId = cfg.getInt("ioHatchId", "general", 32140, 1, 32767, "ME万用IO仓的 GT ID，已有存档请勿修改。");
             cableMteIdBase = cfg.getInt(
                 "cableMteIdBase",
                 "general",

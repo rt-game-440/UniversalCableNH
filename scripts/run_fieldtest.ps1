@@ -1,7 +1,8 @@
 ﻿param(
     [string]$PrismRoot = "D:\mc\Prism-GTNH",
     [string]$InstanceName = "GTNH-2.9.0-FieldTest",
-    [int]$TimeoutSeconds = 360
+    [int]$TimeoutSeconds = 360,
+    [switch]$IOReport
 )
 
 $ErrorActionPreference = "Stop"
@@ -14,7 +15,7 @@ $InstanceCfg = Join-Path $InstanceDir "instance.cfg"
 $LogsDir = Join-Path $ProjectRoot "logs"
 if (-not (Test-Path $LogsDir)) { New-Item -ItemType Directory -Path $LogsDir | Out-Null }
 
-$ReportFile = Join-Path $LogsDir "latest-fieldtest-result.txt"
+$ReportFile = Join-Path $LogsDir $(if ($IOReport) { "phase4-fieldtest.txt" } else { "latest-fieldtest-result.txt" })
 if (Test-Path $ReportFile) { Remove-Item -Force $ReportFile }
 
 # 1. 找到最新构建的正式 reobfJar

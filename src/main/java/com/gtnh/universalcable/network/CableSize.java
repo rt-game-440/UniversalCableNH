@@ -1,24 +1,22 @@
 package com.gtnh.universalcable.network;
 
 /**
- * 仅供旧 GT ID、注册名和碰撞尺寸使用，顺序不可变。
+ * 仅供旧 GT ID 和注册名使用，顺序不可变。
  */
 public enum CableSize {
 
-    X1("1x", 0.25F),
-    X2("2x", 0.375F),
-    X4("4x", 0.5F),
-    X8("8x", 0.625F),
-    X16("16x", 0.875F);
+    X1("1x"),
+    X2("2x"),
+    X4("4x"),
+    X8("8x"),
+    X16("16x");
 
     public static final CableSize[] VALUES = values();
 
     public final String suffix;
-    public final float thickness;
 
-    CableSize(String suffix, float thickness) {
+    CableSize(String suffix) {
         this.suffix = suffix;
-        this.thickness = thickness;
     }
 
     public static CableSize fromOrdinal(int ordinal) {

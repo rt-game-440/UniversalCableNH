@@ -89,6 +89,8 @@ import mcp.mobius.waila.api.IWailaDataAccessor;
 @IMetaTileEntity.SkipGenerateDescription
 public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversalChannelNode, ICableNode {
 
+    // 所有历史 ID 共用正式 2x 线缆的选框和碰撞宽度。
+    private static final float CABLE_THICKNESS = 6 / 16F;
     private static final String TAG_GRID = "uc_grid";
     private static final String TAG_OWNER = "uc_owner";
 
@@ -113,7 +115,7 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
             id,
             "universalcable." + tier.tierName.toLowerCase() + "." + size.suffix,
             null,
-            size.thickness,
+            CABLE_THICKNESS,
             superconductor(tier),
             0L,
             Long.MAX_VALUE,
@@ -126,7 +128,7 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
 
     /** 世界内实例构造（由 {@link #newMetaEntity} 调用）。 */
     protected MTEUniversalCable(String name, CableTier tier, CableSize size) {
-        super(name, size.thickness, superconductor(tier), 0L, Long.MAX_VALUE, tier.maxVoltage, true, false);
+        super(name, CABLE_THICKNESS, superconductor(tier), 0L, Long.MAX_VALUE, tier.maxVoltage, true, false);
         this.tier = tier;
         this.size = size;
     }
@@ -808,7 +810,7 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
     public AEColor getGridColor() {
         IGregTechTileEntity base = getBaseMetaTileEntity();
         byte color = base == null ? -1 : base.getColorization();
-        return color >= 0 && color < 16 ? AEColor.values()[color] : AEColor.Transparent;
+        return com.gtnh.universalcable.hatch.UniversalIO.aeColor(color);
     }
 
     @Override

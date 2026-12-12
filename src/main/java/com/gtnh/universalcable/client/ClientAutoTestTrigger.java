@@ -79,10 +79,68 @@ public final class ClientAutoTestTrigger {
         }
     }
 
-    /** 第 40 帧：正视万用线缆中心；第 80 帧：视线下移到线缆东侧（原版 GT 超导线方向）。 */
+    private void checkWireless(Minecraft client, boolean reopened) {
+        var panel = FieldTestRunner.wirelessPanel;
+        if (client.currentScreen == null || panel == null || !panel.isOpen()) return;
+        var screen = panel.getScreen();
+        for (var widget : panel.getChildren()) {
+            if (!(widget instanceof com.cleanroommc.modularui.widgets.textfield.TextFieldWidget field)) continue;
+            if (reopened) {
+                FieldTestRunner.openedWireless = FieldTestRunner.TEST_CHANNEL.equals(field.getText());
+            } else {
+                for (var control : panel.getChildren()) {
+                    if (control instanceof com.cleanroommc.modularui.widgets.ButtonWidget<?> button
+                        && "channelVisibility".equals(button.getName())) button.onMousePressed(0);
+                }
+                screen.getContext().focus(field);
+                field.setText(FieldTestRunner.TEST_CHANNEL);
+                screen.onKeyPressed('\r', org.lwjgl.input.Keyboard.KEY_RETURN);
+            }
+            return;
+        }
+    }
+
+    private int pendingReturn = -1;
+
+    private void checkHatchPage(Minecraft client) {
+        var main = FieldTestRunner.ioPanel;
+        if (main == null || client.currentScreen == null) return;
+        var panels = main.getScreen().getPanelManager();
+        int tick = cameraTicks - 306;
+        int page = tick / 32;
+        if (tick < 0 || page > 3) return;
+        if (tick % 32 == 0) {
+            for (var widget : main.getChildren()) {
+                if (widget instanceof com.cleanroommc.modularui.widgets.ButtonWidget<?> button
+                    && ("ioRole" + page).equals(widget.getName())) button.onMousePressed(0);
+            }
+        }
+        if (tick % 32 == 24) {
+            var sub = panels.getTopMostPanel();
+            if (!("uc_io_page_" + page).equals(sub.getName())) return;
+            if (page % 2 == 0) {
+                for (var widget : sub.getChildren()) {
+                    if (widget instanceof com.cleanroommc.modularui.widgets.ButtonWidget<?> button
+                        && "ioBack".equals(widget.getName())) {
+                        var bounds = button.getArea();
+                        var panel = sub.getArea();
+                        if (bounds.y < panel.y || bounds.y + bounds.height > panel.y + panel.height) return;
+                        button.onMousePressed(0);
+                    }
+                }
+            } else if (!main.getScreen().onKeyPressed('\0', org.lwjgl.input.Keyboard.KEY_ESCAPE)) return;
+            pendingReturn = page;
+        }
+        if (tick % 32 == 31 && pendingReturn == page && panels.getTopMostPanel() == main && main.isOpen()) {
+            FieldTestRunner.ioPages |= 1 << page;
+            pendingReturn = -1;
+        }
+    }
+
     private boolean captureFrame() {
         return cameraTicks == 40 || cameraTicks == 80
-            || (FieldTestRunner.partCamera == null && (cameraTicks == 150 || cameraTicks == 180 || cameraTicks == 220 || cameraTicks == 260));
+            || (FieldTestRunner.partCamera == null && (cameraTicks == 150 || cameraTicks == 180 || cameraTicks == 220 || cameraTicks == 260 || cameraTicks == 300
+                || cameraTicks == 326 || cameraTicks == 358 || cameraTicks == 390 || cameraTicks == 422));
     }
 
     /** NEI 仅存在于整合包客户端，不给服务端添加链接依赖。 */
@@ -99,6 +157,8 @@ public final class ClientAutoTestTrigger {
                 }
             }
             var items = (java.util.List<?>) Class.forName("codechicken.nei.ItemList").getField("items").get(null);
+            if (items.stream().noneMatch(entry -> entry instanceof net.minecraft.item.ItemStack item
+                && item.isItemEqual(com.gtnh.universalcable.hatch.UniversalIO.stack()))) return "NEI 缺少 ME万用IO仓";
             var ids = new java.util.HashSet<Integer>();
             for (Object item : items) {
                 if (item instanceof net.minecraft.item.ItemStack stack && FieldTestRunner.isUniversalCableStack(stack)) {
@@ -140,11 +200,23 @@ public final class ClientAutoTestTrigger {
                 client.gameSettings.hideGUI = originalHideGui;
                 FieldTestRunner.wirelessRequested = true;
             }
-            if (cameraTicks >= 270) {
-                FieldTestRunner.openedWireless = client.currentScreen != null
-                    && client.currentScreen.getClass().getName().contains("modularui");
+            if (cameraTicks == 240) checkWireless(client, false);
+            if (cameraTicks == 248) {
+                client.thePlayer.closeScreen();
+                FieldTestRunner.wirelessPanel = null;
+            }
+            if (cameraTicks == 251) FieldTestRunner.wirelessRequested = true;
+            if (cameraTicks == 270) {
+                checkWireless(client, true);
+                FieldTestRunner.wirelessPanel = null;
+                client.thePlayer.closeScreen();
+                FieldTestRunner.ioRequested = true;
+            }
+            if (cameraTicks >= 306 && cameraTicks < 434) checkHatchPage(client);
+            if (cameraTicks >= 440) {
                 client.thePlayer.closeScreen();
                 cameraTicks = 0;
+                FieldTestRunner.ioPanel = null;
                 FieldTestRunner.screenshotsDone = true;
             }
         }

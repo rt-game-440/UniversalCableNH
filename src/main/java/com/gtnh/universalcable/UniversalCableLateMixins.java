@@ -32,6 +32,12 @@ public class UniversalCableLateMixins implements ILateMixinLoader {
                 if (loadedMods.contains("BuildCraft|Transport")) mixins.add("gt.MixinBuildCraftPort");
                 if (loadedMods.contains("CoFHCore") || loadedMods.contains("CoFHAPI")) mixins.add("gt.MixinRfPort");
                 mixins.add("gt.MixinBaseMetaTileEntity");
+                mixins.add("gt.MixinFluidPanel");
+                mixins.add("gt.MixinViewBase");
+                mixins.add("gt.MixinSharedOutput");
+                mixins.add("gt.MixinHatchBuilder");
+                mixins.add("gt.MixinMultiIO");
+                mixins.add("gt.MixinLayerIO");
                 mixins.add("gt.MixinGenerateNodeMapPower");
             }
         }

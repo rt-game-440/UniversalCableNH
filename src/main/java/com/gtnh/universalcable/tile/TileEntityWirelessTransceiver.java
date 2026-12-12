@@ -189,9 +189,13 @@ public class TileEntityWirelessTransceiver extends TileEntity
     @Override
     public ModularPanel buildUI(PosGuiData data, PanelSyncManager syncManager, UISettings settings) {
         ModularPanel panel = ModularPanel.defaultPanel("wireless_universal_panel", 200, 150);
+        if (com.gtnh.universalcable.test.FieldTestRunner.AUTO_TEST_ENABLED && worldObj.isRemote) {
+            com.gtnh.universalcable.test.FieldTestRunner.wirelessPanel = panel;
+        }
 
         StringSyncValue channelNameSync = SyncHandlers
-            .string(this::getChannelName, val -> bindOrCreateByName(val, data.getPlayer()));
+            .string(this::getChannelName, val -> bindOrCreateByName(val, data.getPlayer()))
+            .allowC2S();
         syncManager.syncValue("channelName", channelNameSync);
 
         var throughputSync = SyncHandlers.longNumber(() -> {
@@ -211,7 +215,7 @@ public class TileEntityWirelessTransceiver extends TileEntity
         var publicSync = SyncHandlers.bool(() -> createAsPublic, val -> {
             createAsPublic = val;
             markDirty();
-        });
+        }).allowC2S();
         syncManager.syncValue("isPublic", publicSync);
 
         // 标题
@@ -228,7 +232,7 @@ public class TileEntityWirelessTransceiver extends TileEntity
 
         // 切换公私有
         panel.child(
-            new ButtonWidget<>().pos(8, 60)
+            new ButtonWidget<>().name("channelVisibility").pos(8, 60)
                 .size(88, 18)
                 .overlay(IKey.lang(() -> publicSync.getBoolValue() ? "gui.gtnhuniversalcable.public" : "gui.gtnhuniversalcable.private"))
                 .onMousePressed(mouseButton -> {

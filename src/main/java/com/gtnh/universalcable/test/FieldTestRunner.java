@@ -60,6 +60,11 @@ import gregtech.api.util.GTRecipe;
  * 真实 GTNH 世界内的集成测试：验证万用线缆就是 GT 线缆，并在其上叠加 AE2 单频道与无线功能。
  */
 public final class FieldTestRunner {
+    public static volatile boolean ioRequested;
+    public static volatile int ioPages;
+    public static volatile com.cleanroommc.modularui.screen.ModularPanel ioPanel;
+    public static volatile com.cleanroommc.modularui.screen.ModularPanel wirelessPanel;
+    private IOFieldTest io(WorldServer world) { return new IOFieldTest(world, ox + 9, oy + 17, oz - 7); }
 
     public static final FieldTestRunner INSTANCE = new FieldTestRunner();
     public static final boolean AUTO_TEST_ENABLED = Boolean.getBoolean("gtnhuniversalcable.autotest");
@@ -70,6 +75,7 @@ public final class FieldTestRunner {
     public static volatile boolean galleryRequested;
     public static volatile boolean closeupRequested;
     public static volatile String neiProblem;
+    public static final String TEST_CHANNEL = "无线测试-T38";
     public static volatile boolean wirelessRequested;
     public static volatile boolean openedWireless;
     public static volatile ChunkPosition partCamera;
@@ -158,6 +164,9 @@ public final class FieldTestRunner {
         neiProblem = "客户端未检查 NEI";
         wirelessRequested = openedWireless = false;
         screenshotsDone = false;
+        ioPages = 0;
+        ioPanel = null;
+        wirelessPanel = null;
         t13TickingBeforeClick = -1;
         t13WokeOnClick = false;
     }
@@ -200,6 +209,8 @@ public final class FieldTestRunner {
                 safeRun("T27_SETUP", () -> acceptor(world).setupAcceptor());
                 safeRun("T28_SETUP", () -> remotePort(world).setupRemotePort());
                 safeRun("T29_SETUP", () -> hatches(world).setupHatches());
+                safeRun("T39_SETUP", () -> io(world).setup());
+                safeRun("T39_RECIPE", () -> pass("T39_RECIPE", io(world).recipe()));
                 safeRun("T30_SETUP_GLASS", () -> branch(world, false).setupBranch(false));
                 safeRun("T30_SETUP_DENSE", () -> branch(world, true).setupBranch(true));
                 counter = 0;
@@ -212,6 +223,7 @@ public final class FieldTestRunner {
                 if (counter == 12) {
                     safeRun("T28_TUNE", () -> remotePort(world).tuneRemotePort());
                     safeRun("T29_CONNECT", () -> hatches(world).connectHatches());
+                    safeRun("T40_CONNECT", () -> io(world).connect());
                     safeRun("T30_CONNECT_GLASS", () -> branch(world, false).connectBranch());
                     safeRun("T30_CONNECT_DENSE", () -> branch(world, true).connectBranch());
                 }
@@ -267,6 +279,11 @@ public final class FieldTestRunner {
                 stage = Stage.VERIFY_HUB_RECOVERY;
             }
             case VERIFY_HUB_RECOVERY -> {
+                safeRun("T40_CHANNEL", () -> pass("T40_CHANNEL", io(world).network()));
+                safeRun("T41_LCR", () -> pass("T41_LCR", io(world).reactor()));
+                safeRun("T47_ROLES", () -> pass("T47_ROLES", io(world).restricted()));
+                safeRun("T42_STORAGE", () -> pass("T42_STORAGE", io(world).storage(false)));
+                safeRun("T45_FEED", () -> pass("T45_FEED", io(world).startProduction()));
                 safeRun("T10_WIRELESS_HUB_RECOVERY", () -> verifyT10HubRecovery(world));
                 safeRun("T25_PLANES", () -> {
                     parts(world).verifyPlanes();
@@ -290,6 +307,11 @@ public final class FieldTestRunner {
                 }
             }
             case SCREENSHOT -> {
+                if (ioRequested) {
+                    ioRequested = false;
+                    safeRun("T46_PRODUCTION", () -> pass("T46_PRODUCTION", io(world).finishProduction()));
+                    safeRun("T43_OPEN", () -> io(world).open());
+                }
                 if (galleryRequested) {
                     galleryRequested = false;
                     safeRun("T34_GALLERY", () -> setupGallery(world));
@@ -305,11 +327,12 @@ public final class FieldTestRunner {
                     safeRun("T38_OPEN", () -> openWireless(world));
                 }
                 if (screenshotsDone) {
+                    if (ioPages == 15) pass("T43_PAGES", "四页分别通过返回按钮或 Esc 退回同一主菜单");
+                    else fail("T43_PAGES", "页面掩码=" + ioPages);
                     pass("T12_SCREENSHOT", "已截取剪线钳、明暗背景八档线缆、分叉、背包和 AE2 短接头近照");
                     if (neiProblem == null) pass("T35_NEI", "NEI 仅列出八档正式线缆，40 个 ID 的物品提示均显示无限电流");
                     else fail("T35_NEI", neiProblem);
-                    if (openedWireless) pass("T38_WIRELESS_GUI", "已打开无线收发器管理界面并拍摄");
-                    else fail("T38_WIRELESS_GUI", "客户端未打开收发器管理界面");
+                    safeRun("T38_WIRELESS_GUI", () -> verifyWirelessChannel(world));
                     camera = null;
                     openedPart = false;
                     safeRun("T23_AIM", () -> parts(world).aim());
@@ -340,6 +363,8 @@ public final class FieldTestRunner {
                 }
             }
             case VERIFY_REJOIN -> {
+                safeRun("T44_RELOAD", () -> pass("T44_RELOAD", io(world).storage(true) + io(world).network()));
+                safeRun("T48_DROPS", () -> pass("T48_DROPS", io(world).dismantle()));
                 safeRun("T24_PORTS_REJOIN", () -> {
                     ports(world).verifyPorts(true);
                     pass("T24_PORTS_REJOIN", "重进后 P2P 频率、物品、流体及 GT 传电");
@@ -400,7 +425,8 @@ public final class FieldTestRunner {
             for (CableSize size : CableSize.VALUES) {
                 IMetaTileEntity mte = GregTechAPI.METATILEENTITIES[UniversalCables.id(tier, size)];
                 if (mte instanceof MTEUniversalCable cable && cable instanceof MTECable && cable.mVoltage == tier.maxVoltage
-                    && cable.mAmperage == Long.MAX_VALUE && cable.getCollisionThickness() == size.thickness && cable.mCableLossPerMeter == 0 && cable.mInsulated) ok++;
+                    && cable.mAmperage == Long.MAX_VALUE && cable.getCollisionThickness() == 6 / 16F
+                    && cable.mCableLossPerMeter == 0 && cable.mInsulated) ok++;
                 else bad.append(tier.tierName).append('/').append(size.suffix).append(' ');
             }
         }
@@ -758,6 +784,18 @@ public final class FieldTestRunner {
         else fail("T33_WIRELESS_64A", detail);
     }
 
+    private void verifyWirelessChannel(WorldServer world) {
+        var tile = (TileEntityWirelessTransceiver) world.getTileEntity(highCurrent.chunkPosX, highCurrent.chunkPosY,
+            highCurrent.chunkPosZ);
+        var channel = com.gtnh.universalcable.wireless.WirelessNetworkStorage.get().getChannel(tile.getChannelId());
+        if (!openedWireless || !TEST_CHANNEL.equals(tile.getChannelName()) || channel == null
+            || !TEST_CHANNEL.equals(channel.name) || !channel.isPublic) {
+            throw new AssertionError("重开回显=" + openedWireless + ", 服务端频道=" + tile.getChannelName()
+                + ", 公开=" + (channel != null && channel.isPublic));
+        }
+        pass("T38_WIRELESS_GUI", "切换公开、输入中文频道名并回车，重开界面与服务端频道一致");
+    }
+
     private void openWireless(WorldServer world) {
         var viewer = (EntityPlayerMP) world.playerEntities.get(0);
         int x = highCurrent.chunkPosX, y = highCurrent.chunkPosY, z = highCurrent.chunkPosZ;
@@ -895,9 +933,15 @@ public final class FieldTestRunner {
         int x = gallery.chunkPosX, y = gallery.chunkPosY, z = gallery.chunkPosZ;
         for (var tier : CableTier.VALUES) {
             for (var size : CableSize.VALUES) {
-                var wire = cable(world, x + tier.ordinal(), y + size.ordinal(), z);
-                if (wire == null || wire.tier != tier || wire.size != size || wire.getCollisionThickness() != size.thickness)
+                int px = x + tier.ordinal(), py = y + size.ordinal();
+                var wire = cable(world, px, py, z);
+                if (wire == null || wire.tier != tier || wire.size != size || wire.mVoltage != tier.maxVoltage)
                     throw new AssertionError("旧 ID 加载异常 " + tier + "/" + size);
+                // 展台只沿 Y 轴连接。GT 的选框和实体碰撞共用这一包围盒，横截面应居中且宽 6/16 格。
+                var box = world.getBlock(px, py, z).getCollisionBoundingBoxFromPool(world, px, py, z);
+                if (box == null || box.minX != px + 5 / 16.0 || box.maxX != px + 11 / 16.0
+                    || box.minZ != z + 5 / 16.0 || box.maxZ != z + 11 / 16.0)
+                    throw new AssertionError("碰撞箱异常 " + tier + "/" + size + ": " + box);
             }
         }
         var red = cable(world, x + 10, y, z);
@@ -907,7 +951,7 @@ public final class FieldTestRunner {
             && !purple.isConnectedAtSide(ForgeDirection.WEST)) {
             pass("T36_DYE", "重进后同色相连、异色隔离，GT 染色同步到 AE2");
         } else fail("T36_DYE", "染色或连接状态异常");
-        pass("T34_LEGACY_REJOIN", "40 个历史线缆 ID 重进后电压与碰撞尺寸均正确");
+        pass("T34_LEGACY_REJOIN", "40 个历史线缆 ID 重进后电压正确，碰撞箱横截面统一为 6/16 格");
     }
 
     private void setupScreenshot(WorldServer world) {
