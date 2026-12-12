@@ -37,6 +37,7 @@ import com.gtnh.universalcable.network.CableTier;
 
 import appeng.api.AEApi;
 import appeng.api.config.Actionable;
+import appeng.api.config.PowerMultiplier;
 import appeng.api.definitions.IItemDefinition;
 import appeng.api.implementations.ICraftingPatternItem;
 import appeng.api.networking.GridFlags;
@@ -431,6 +432,89 @@ final class PartFieldTest {
         check(amps == 1 && gained > 4_000, "相邻 P2P 实收=" + amps + "A +" + gained + " EU 已接线="
             + cable(0).isConnectedAtSide(EAST));
         return "IV 1A 经相邻 GT P2P 到达机器 +" + gained + " EU";
+    }
+
+    private static final ItemList[] ME_HATCHES = { ItemList.Hatch_Output_Bus_ME, ItemList.Hatch_Output_ME,
+        ItemList.Hatch_Input_Bus_ME, ItemList.Hatch_Input_ME, ItemList.Hatch_CraftingInput_Bus_ME };
+
+    // 每段万用线缆南侧放一个 ME 仓室；末尾多放一个侧向的输出总线，它朝线缆的面不开放 ME
+    void setupHatches() {
+        place(-1, AEApi.instance().definitions().blocks().creativeEnergyController().maybeStack(1).get());
+        for (int i = 0; i <= ME_HATCHES.length; i++) {
+            place(i, UniversalCables.stack(CableTier.IV, CableSize.X4, 1));
+            cable(i).connect(WEST);
+            FieldTestRunner.placeGTOrAEBlock(world, player, ME_HATCHES[i % ME_HATCHES.length].get(1L), x + i, y, z + 1,
+                i < ME_HATCHES.length ? NORTH : EAST);
+        }
+    }
+
+    void connectHatches() {
+        for (int i = 0; i <= ME_HATCHES.length; i++) cable(i).connect(SOUTH);
+    }
+
+    String verifyHatches() {
+        List<String> failed = new ArrayList<>();
+        for (int i = 0; i < ME_HATCHES.length; i++) {
+            var node = ((IGridHost) world.getTileEntity(x + i, y, z + 1)).getGridNode(NORTH);
+            if (!cable(i).isConnectedAtSide(SOUTH) || node == null
+                || node.getGrid() != cable(i).getGridNode(UNKNOWN).getGrid() || !node.isActive()) {
+                failed.add(ME_HATCHES[i] + "(接线=" + cable(i).isConnectedAtSide(SOUTH) + " 在线="
+                    + (node != null && node.isActive()) + ")");
+            }
+        }
+        check(failed.isEmpty(), "ME 仓室未接入 " + failed);
+        check(!cable(ME_HATCHES.length).isConnectedAtSide(SOUTH), "不开放 ME 的面被接上");
+        return ME_HATCHES.length + " 种 ME 仓室在线，非 ME 面不接线";
+    }
+
+    // 万用线缆(0) -> ME 线缆(1) -> ME 控制器(2)
+    void setupBranch(boolean dense) {
+        var defs = AEApi.instance().definitions();
+        place(0, UniversalCables.stack(CableTier.IV, CableSize.X4, 1));
+        var wire = dense ? defs.parts().cableDense() : defs.parts().cableGlass();
+        place(1, wire.stack(AEColor.Transparent, 1));
+        place(2, defs.blocks().controller().maybeStack(1).get());
+        FieldTestRunner.placeGTOrAEBlock(world, player, ItemList.Machine_IV_Macerator.get(1L), x, y, z + 1, SOUTH);
+        // 主面背对线缆，否则朝线缆的一面不收电
+        ((MTEBasicMachine) ((IGregTechTileEntity) world.getTileEntity(x, y, z + 1)).getMetaTileEntity())
+            .setMainFacing(SOUTH);
+    }
+
+    // 复用 T30 的分支：控制器隔着 ME 线缆，电只能经 ME 网络过去
+    String verifyBranchPower() {
+        var controller = (IAEPowerStorage) world.getTileEntity(x + 2, y, z);
+        var wire = (IGregTechTileEntity) world.getTileEntity(x, y, z);
+        double before = controller.getAECurrentPower();
+        long amps = wire.injectEnergyUnits(UNKNOWN, 8192, 1);
+        double gained = controller.getAECurrentPower() - before;
+        check(amps == 1 && gained > 4_000, "ME 分支供电 实收=" + amps + "A 控制器 +" + gained + " AE");
+
+        controller.extractAEPower(1e9, Actionable.MODULATE, PowerMultiplier.ONE);
+        var sink = (IGregTechTileEntity) world.getTileEntity(x, y, z + 1);
+        cable(0).connect(SOUTH);
+        before = controller.getAECurrentPower();
+        long euBefore = sink.getStoredEU();
+        wire.injectEnergyUnits(UNKNOWN, 8192, 1);
+        long toMachine = sink.getStoredEU() - euBefore;
+        double leaked = controller.getAECurrentPower() - before;
+        check(toMachine == 8192 && leaked == 0, "机器优先 机器 +" + toMachine + " EU 控制器 +" + leaked + " AE");
+
+        place(6, UniversalCables.stack(CableTier.IV, CableSize.X4, 1));
+        long idle = ((IGregTechTileEntity) world.getTileEntity(x + 6, y, z)).injectEnergyUnits(UNKNOWN, 8192, 1);
+        check(idle == 0, "没有 ME 设备的线缆实收=" + idle + "A");
+        return "分支控制器 +" + gained + " AE，机器优先，纯供电线缆不吃电";
+    }
+
+    void connectBranch() {
+        cable(0).connect(EAST);
+    }
+
+    String verifyBranch() {
+        var controller = ((IGridHost) world.getTileEntity(x + 2, y, z)).getGridNode(UNKNOWN);
+        var own = cable(0).getGridNode(UNKNOWN);
+        String detail = "接线=" + cable(0).isConnectedAtSide(EAST) + " 同网=" + (own.getGrid() == controller.getGrid());
+        check(cable(0).isConnectedAtSide(EAST) && own.getGrid() == controller.getGrid(), "ME 线缆分支 " + detail);
+        return detail;
     }
 
     void setupPorts() {

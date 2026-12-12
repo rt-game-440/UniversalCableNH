@@ -185,13 +185,21 @@ public final class FieldTestRunner {
                 safeRun("T14_PARTS", () -> pass("T14_PARTS", parts(world).setup()));
                 safeRun("T27_SETUP", () -> acceptor(world).setupAcceptor());
                 safeRun("T28_SETUP", () -> remotePort(world).setupRemotePort());
+                safeRun("T29_SETUP", () -> hatches(world).setupHatches());
+                safeRun("T30_SETUP_GLASS", () -> branch(world, false).setupBranch(false));
+                safeRun("T30_SETUP_DENSE", () -> branch(world, true).setupBranch(true));
                 counter = 0;
                 waitTicks = 25; // GT 机器 mTickTimer 需超过 20 才开始收电
                 stage = Stage.POWER;
             }
             case POWER -> {
                 if (counter == 0) safeRun("T18_BURN", () -> parts(world).burn());
-                if (counter == 12) safeRun("T28_TUNE", () -> remotePort(world).tuneRemotePort());
+                if (counter == 12) {
+                    safeRun("T28_TUNE", () -> remotePort(world).tuneRemotePort());
+                    safeRun("T29_CONNECT", () -> hatches(world).connectHatches());
+                    safeRun("T30_CONNECT_GLASS", () -> branch(world, false).connectBranch());
+                    safeRun("T30_CONNECT_DENSE", () -> branch(world, true).connectBranch());
+                }
                 for (var port : PartFieldTest.Port.values()) {
                     if (counter == port.tuneTick) safeRun("T21_TUNE", () -> ports(world).tune(port));
                 }
@@ -227,6 +235,13 @@ public final class FieldTestRunner {
                 safeRun("T15_PART_NETWORK", () -> pass("T15_PART_NETWORK", parts(world).verify(false)));
                 safeRun("T27_AE_POWER", () -> pass("T27_AE_POWER", acceptor(world).verifyAcceptor()));
                 safeRun("T28_REMOTE_P2P", () -> pass("T28_REMOTE_P2P", remotePort(world).verifyRemotePort()));
+                safeRun("T29_ME_HATCHES", () -> pass("T29_ME_HATCHES", hatches(world).verifyHatches()));
+                safeRun("T30_GLASS_BRANCH",
+                    () -> pass("T30_GLASS_BRANCH", branch(world, false).verifyBranch()));
+                safeRun("T30_DENSE_BRANCH",
+                    () -> pass("T30_DENSE_BRANCH", branch(world, true).verifyBranch()));
+                safeRun("T31_ME_BRANCH_POWER",
+                    () -> pass("T31_ME_BRANCH_POWER", branch(world, false).verifyBranchPower()));
                 safeRun("T13_SETUP", () -> checkT13Asleep(world));
                 safeRun("T3_GT_WIRE_CUTTER", () -> runT3WireCutter(world));
                 safeRun("T5_AE2_SINGLE_CHANNEL", () -> verifyT5Wired(world));
@@ -300,6 +315,7 @@ public final class FieldTestRunner {
                     pass("T20_BENCH_REJOIN", "重进后配置与库存、阈值、样板和权限复验通过");
                 });
                 safeRun("T16_PART_REJOIN", () -> pass("T16_PART_REJOIN", parts(world).verify(true)));
+                safeRun("T32_HATCH_REJOIN", () -> pass("T32_HATCH_REJOIN", hatches(world).verifyHatches()));
                 safeRun("T11_REJOIN", () -> verifyT11Rejoin(world));
                 stage = Stage.FINALIZE;
             }
@@ -328,6 +344,14 @@ public final class FieldTestRunner {
 
     private PartFieldTest remotePort(WorldServer world) {
         return new PartFieldTest(world, ox, oy + 12, oz - 16);
+    }
+
+    private PartFieldTest hatches(WorldServer world) {
+        return new PartFieldTest(world, ox, oy + 12, oz + 32);
+    }
+
+    private PartFieldTest branch(WorldServer world, boolean dense) {
+        return new PartFieldTest(world, ox, oy + 12, dense ? oz - 28 : oz - 24);
     }
 
     private PartFieldTest parts(WorldServer world) {

@@ -55,6 +55,8 @@ import appeng.api.util.AECableType;
 import appeng.api.util.AEColor;
 import appeng.api.util.DimensionalCoord;
 import appeng.client.render.BusRenderHelper;
+import appeng.me.helpers.AENetworkProxy;
+import appeng.me.helpers.IGridProxyable;
 import appeng.parts.p2p.IPartGT5Power;
 import appeng.util.Platform;
 import cpw.mods.fml.relauncher.Side;
@@ -456,9 +458,18 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
 
     private static boolean isAENeighbor(ForgeDirection side, TileEntity neighbor) {
         if (!(neighbor instanceof IGridHost host)) return false;
-        if (neighbor instanceof IGregTechTileEntity) return false; // GT 管道/机器按 GT 原生规则处理
-        return host.getCableConnectionType(side.getOpposite()) != AECableType.NONE
-            || host.getGridNode(side.getOpposite()) != null;
+        if (neighbor instanceof BaseMetaPipeEntity) return false; // GT 管道按 GT 原生规则处理
+        ForgeDirection face = side.getOpposite();
+        if (neighbor instanceof IGregTechTileEntity) {
+            // GT 机器以 AE 代理开放的面为准（ME 仓室默认只开放正面，剪线钳可改为全部面）。
+            // 不看 getCableConnectionType：仓室没有实现它依赖的 isOutputFacing，恒为 NONE；
+            // 也不看节点：读档时仓室节点可能尚未就绪，会被 GT 的连接检查断开。
+            if (!(neighbor instanceof IGridProxyable proxyable)) return false;
+            AENetworkProxy proxy = proxyable.getProxy();
+            return proxy != null && proxy.getConnectableSides()
+                .contains(face);
+        }
+        return host.getCableConnectionType(face) != AECableType.NONE || host.getGridNode(face) != null;
     }
 
     @Override
@@ -480,6 +491,8 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
     private void onConnectionsChanged() {
         invalidateGroup();
         if (!isServer()) return;
+        // GT 改连接位时不标脏区块：区块若在接线前刚存过盘，重进存档后这一面会丢
+        getBaseMetaTileEntity().markDirty();
         dropEnergyNetwork(true);
         wake();
         if (gridNode == null) {
@@ -666,6 +679,12 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
                 .create((TileEntity) base, base.getTileEntityAtSide(side), side.getOpposite());
             if (endpoint != null) out.add(endpoint);
         }
+    }
+
+    @Override
+    public IEnergyEndpoint gridEndpoint() {
+        IGridNode node = getGridNode(ForgeDirection.UNKNOWN);
+        return node == null || node.getGrid() == null ? null : WorldEndpointAdapters.gridFeed(node);
     }
 
     @Override

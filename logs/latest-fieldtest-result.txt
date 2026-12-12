@@ -10,6 +10,10 @@
 [PASS] T15_PART_NETWORK : 部件=37 在线节点=36 入口=1 频道设备=29 拆除=false
 [PASS] T27_AE_POWER : IV 1A 单次注入，实收=1A 接收器 +16384.0 元件 +0.0 AE 同网=true
 [PASS] T28_REMOTE_P2P : IV 1A 经相邻 GT P2P 到达机器 +7782 EU
+[PASS] T29_ME_HATCHES : 5 种 ME 仓室在线，非 ME 面不接线
+[PASS] T30_GLASS_BRANCH : 接线=true 同网=true
+[PASS] T30_DENSE_BRANCH : 接线=true 同网=true
+[PASS] T31_ME_BRANCH_POWER : 分支控制器 +16384.0 AE，机器优先，纯供电线缆不吃电
 [PASS] T3_GT_WIRE_CUTTER : 真实铁剪线钳经玩家右键链路由 GT 原生处理：连接与断开均双向生效
 [PASS] T5_AE2_SINGLE_CHANNEL : online=40/40, relayUsed=2(期望 2), entryUsed=1(期望 1), hosted=40(期望 40)
 [PASS] T9_WIRELESS_ONE_TO_MANY : 跨 64 格无线：3/3 台 GT 机器通电 (inV=32,EU=640) (inV=512,EU=10240) (inV=8192,EU=163840) ，经万用线缆挂载的 40/40 台 ME 接口在线
@@ -23,5 +27,6 @@
 [PASS] T24_PORTS_REJOIN : 重进后 P2P 频率、物品、流体及 GT 传电
 [PASS] T20_BENCH_REJOIN : 重进后配置与库存、阈值、样板和权限复验通过
 [PASS] T16_PART_REJOIN : 部件=37 在线节点=36 入口=1 频道设备=29 拆除=true
+[PASS] T32_HATCH_REJOIN : 5 种 ME 仓室在线，非 ME 面不接线
 [PASS] T11_REJOIN : 重进存档后线缆、连接面与 ME 网络保持：cable=true, connections=true, online=40/40, relayUsed=2
-=== SUMMARY: 26 PASSED, 0 FAILED (TOTAL 26) ===
+=== SUMMARY: 31 PASSED, 0 FAILED (TOTAL 31) ===

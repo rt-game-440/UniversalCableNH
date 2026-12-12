@@ -8,7 +8,13 @@ import com.gtnh.universalcable.UniversalConfig;
 import com.gtnh.universalcable.cable.MTEUniversalCable;
 import com.gtnh.universalcable.tile.TileEntityWirelessTransceiver;
 
+import appeng.api.config.Actionable;
+import appeng.api.config.PowerUnits;
+import appeng.api.networking.IGrid;
+import appeng.api.networking.IGridHost;
+import appeng.api.networking.IGridNode;
 import appeng.api.networking.energy.IAEPowerStorage;
+import appeng.api.networking.energy.IEnergyGrid;
 import appeng.api.parts.IPartHost;
 import appeng.parts.p2p.IPartGT5Power;
 import cofh.api.energy.IEnergyReceiver;
@@ -324,6 +330,77 @@ public final class WorldEndpointAdapters {
         @Override
         public long injectEnergy(long voltage, long amperage) {
             return container.injectEnergyUnits(side, voltage, amperage);
+        }
+    }
+
+    /** 万用线缆所在的 ME 网络：相当于线缆自带能源接收器。 */
+    public static IEnergyEndpoint gridFeed(IGridNode node) {
+        return new GridFeedEndpoint(node);
+    }
+
+    /** 按网络实际缺口注电；节点的网络可能随 AE 拓扑变化，每次现取。 */
+    private static final class GridFeedEndpoint implements IEnergyEndpoint {
+
+        private final IGridNode node;
+
+        GridFeedEndpoint(IGridNode node) {
+            this.node = node;
+        }
+
+        @Override
+        public boolean isValid() {
+            return node.getGrid() != null;
+        }
+
+        @Override
+        public Object getTargetIdentity() {
+            return node.getGrid();
+        }
+
+        @Override
+        public boolean needsEnergy() {
+            return true;
+        }
+
+        @Override
+        public long getMaxInputVoltage() {
+            return 1L;
+        }
+
+        @Override
+        public long getMaxInputAmperage() {
+            return Integer.MAX_VALUE;
+        }
+
+        @Override
+        public long getDemandedEU() {
+            IGrid grid = node.getGrid();
+            if (!hasDevices(grid)) return 0L;
+            IEnergyGrid energy = grid.getCache(IEnergyGrid.class);
+            double demand = energy.getEnergyDemand(Integer.MAX_VALUE);
+            return (long) Math.ceil(PowerUnits.AE.convertTo(PowerUnits.EU, demand));
+        }
+
+        @Override
+        public boolean acceptsPartialVoltage() {
+            return false;
+        }
+
+        @Override
+        public long injectEnergy(long voltage, long amperage) {
+            // 只按缺口注入，换算零头由电网的 extra 缓冲保留，不丢电
+            IEnergyGrid energy = node.getGrid()
+                .getCache(IEnergyGrid.class);
+            energy.injectPower(PowerUnits.EU.convertTo(PowerUnits.AE, voltage * amperage), Actionable.MODULATE);
+            return amperage;
+        }
+
+        /** 只有万用线缆自身的纯供电线路没有用电设备，不应往空网络里灌电。 */
+        private static boolean hasDevices(IGrid grid) {
+            for (Class<? extends IGridHost> machine : grid.getMachinesClasses()) {
+                if (!BaseMetaPipeEntity.class.isAssignableFrom(machine)) return true;
+            }
+            return false;
         }
     }
 

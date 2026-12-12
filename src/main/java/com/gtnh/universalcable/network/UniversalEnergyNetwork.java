@@ -2,6 +2,8 @@ package com.gtnh.universalcable.network;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -20,6 +22,7 @@ public class UniversalEnergyNetwork {
 
     private final Set<ICableNode> nodes = new LinkedHashSet<>();
     private final List<IEnergyEndpoint> endpoints = new ArrayList<>();
+    private final List<IEnergyEndpoint> gridEndpoints = new ArrayList<>();
 
     private CableTier networkTier;
     private int minAmperage = Integer.MAX_VALUE;
@@ -184,9 +187,15 @@ public class UniversalEnergyNetwork {
     private void rebuildEndpointsIfNeeded() {
         if (!endpointsDirty) return;
         endpoints.clear();
+        gridEndpoints.clear();
+        Set<Object> grids = Collections.newSetFromMap(new IdentityHashMap<>());
         for (ICableNode node : nodes) {
             if (node.isNodeValid()) {
                 node.collectEndpoints(endpoints);
+                IEnergyEndpoint grid = node.gridEndpoint();
+                if (grid != null && grids.add(grid.getTargetIdentity())) {
+                    gridEndpoints.add(grid);
+                }
             }
         }
         endpointsDirty = false;
@@ -215,7 +224,7 @@ public class UniversalEnergyNetwork {
         }
 
         rebuildEndpointsIfNeeded();
-        if (endpoints.isEmpty() && residualEU <= 0) {
+        if (endpoints.isEmpty() && gridEndpoints.isEmpty() && residualEU <= 0) {
             return 0L;
         }
 
@@ -250,6 +259,20 @@ public class UniversalEnergyNetwork {
                     }
                 }
                 roundRobinCursor = nextCursor;
+            }
+
+            // ME 网络只吃机器用剩的电，且限制在最细线缆的剩余额定功率内：充 AE 储能本身不会烧线
+            long headroom = getMaxThroughputPerTick() - transferredEUThisTick - (totalAvailableEU - remainingEU);
+            for (IEnergyEndpoint grid : gridEndpoints) {
+                long available = Math.min(remainingEU, headroom);
+                if (available <= 0) break;
+                if (!grid.isValid()) {
+                    endpointsDirty = true;
+                    continue;
+                }
+                long delivered = deliverAdaptive(grid, available, sourceVoltage);
+                remainingEU -= delivered;
+                headroom -= delivered;
             }
 
             long totalDelivered = totalAvailableEU - remainingEU;
@@ -355,6 +378,7 @@ public class UniversalEnergyNetwork {
         List<ICableNode> copy = new ArrayList<>(nodes);
         nodes.clear();
         endpoints.clear();
+        gridEndpoints.clear();
         minAmperage = Integer.MAX_VALUE;
         endpointsDirty = true;
         for (ICableNode node : copy) {
