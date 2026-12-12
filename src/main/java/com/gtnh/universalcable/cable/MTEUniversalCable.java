@@ -85,6 +85,8 @@ import mcp.mobius.waila.api.IWailaDataAccessor;
  * </ul>
  * AE2 通过 Mixin 让 GT 的 BaseMetaPipeEntity 实现 {@link IGridHost}，再转交给本类。
  */
+// 旧版 GregTech_*.lang 缓存了各规格的固定安培数，物品提示应直接读取 getDescription()。
+@IMetaTileEntity.SkipGenerateDescription
 public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversalChannelNode, ICableNode {
 
     private static final String TAG_GRID = "uc_grid";

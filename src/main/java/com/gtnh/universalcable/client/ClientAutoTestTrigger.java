@@ -9,6 +9,7 @@ import net.minecraftforge.client.event.GuiOpenEvent;
 
 import com.gtnh.universalcable.UniversalCableMod;
 import com.gtnh.universalcable.cable.UniversalCables;
+import com.gtnh.universalcable.network.CableSize;
 import com.gtnh.universalcable.network.CableTier;
 import com.gtnh.universalcable.test.FieldTestRunner;
 
@@ -87,6 +88,16 @@ public final class ClientAutoTestTrigger {
     /** NEI 仅存在于整合包客户端，不给服务端添加链接依赖。 */
     private static String checkNEICables() {
         try {
+            String unlimited = net.minecraft.util.StatCollector.translateToLocal("tooltip.gtnhuniversalcable.amperage");
+            for (CableTier tier : CableTier.VALUES) {
+                for (CableSize size : CableSize.VALUES) {
+                    var cable = UniversalCables.stack(tier, size, 1);
+                    var tooltip = cable.getTooltip(Minecraft.getMinecraft().thePlayer, true);
+                    if (tooltip.stream().noneMatch(line -> line.toString().contains(unlimited))) {
+                        return "物品提示未显示无限电流，ID " + cable.getItemDamage() + ": " + tooltip;
+                    }
+                }
+            }
             var items = (java.util.List<?>) Class.forName("codechicken.nei.ItemList").getField("items").get(null);
             var ids = new java.util.HashSet<Integer>();
             for (Object item : items) {

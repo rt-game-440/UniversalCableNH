@@ -306,7 +306,7 @@ public final class FieldTestRunner {
                 }
                 if (screenshotsDone) {
                     pass("T12_SCREENSHOT", "已截取剪线钳、明暗背景八档线缆、分叉、背包和 AE2 短接头近照");
-                    if (neiProblem == null) pass("T35_NEI", "NEI 仅列出八档正式线缆");
+                    if (neiProblem == null) pass("T35_NEI", "NEI 仅列出八档正式线缆，40 个 ID 的物品提示均显示无限电流");
                     else fail("T35_NEI", neiProblem);
                     if (openedWireless) pass("T38_WIRELESS_GUI", "已打开无线收发器管理界面并拍摄");
                     else fail("T38_WIRELESS_GUI", "客户端未打开收发器管理界面");
