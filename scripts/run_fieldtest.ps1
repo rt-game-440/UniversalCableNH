@@ -69,8 +69,18 @@ if ($RunningPrism) {
 }
 
 # 2. 备份并临时注入 autotest JVM 参数
-$OriginalCfgBytes = [IO.File]::ReadAllBytes($InstanceCfg)
+# 上次运行若被中断，或启动器在恢复后又写回了缓存配置，instance.cfg 会残留注入参数；先清掉再备份，避免逐次叠加
 $OriginalCfgContent = Get-Content $InstanceCfg -Raw -Encoding UTF8
+$InjectedPattern = '\s*(-Dgtnhuniversalcable\.autotest[\w.]*=\S*|-XX:StartFlightRecording=\S*)'
+if ($OriginalCfgContent -match 'JvmArgs="[^"]*-Dgtnhuniversalcable\.autotest') {
+    $CleanCfg = [regex]::Replace($OriginalCfgContent, 'JvmArgs="([^"]*)"', {
+        param($m) 'JvmArgs="' + ([regex]::Replace($m.Groups[1].Value, $InjectedPattern, '')).Trim() + '"'
+    })
+    [IO.File]::WriteAllText($InstanceCfg, $CleanCfg, (New-Object Text.UTF8Encoding $false))
+    Write-Host "[FieldTest] instance.cfg 残留上次注入的测试参数，已清理"
+    $OriginalCfgContent = $CleanCfg
+}
+$OriginalCfgBytes = [IO.File]::ReadAllBytes($InstanceCfg)
 $EscapedReport = $ReportFile -replace "\\", "/"
 $SaveName = "uc-autotest-" + [guid]::NewGuid().ToString("N")
 $AutoTestFlag = "-Dgtnhuniversalcable.autotest=true -Dgtnhuniversalcable.autotest.report=$EscapedReport -Dgtnhuniversalcable.autotest.save=$SaveName $ExtraJvmArgs".Trim()
@@ -105,6 +115,10 @@ try {
         $JavaRunning = Get-Process -Name "javaw","java" -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $StartTime }
         if ($JavaRunning) {
             $SawJava = $true
+        } elseif (-not $SawJava -and (Get-Date) -gt $StartTime.AddSeconds(120)) {
+            # JVM 参数非法等情况下游戏进程瞬间退出，启动器停在错误对话框，不必等到超时
+            Write-Host "[FieldTest] Minecraft JVM did not start within 120 seconds (check JVM args / PrismLauncher log)."
+            break
         } elseif ($SawJava -and $Proc.HasExited) {
             Write-Host "[FieldTest] Game JVM exited early without report."
             break
@@ -156,6 +170,8 @@ try {
         if (-not (Select-String -Path $ReportFile -Pattern 'SUMMARY: \d+ PASSED, 0 FAILED')) { exit 1 }
         if ($AeChannelErrors.Count -gt 0) { exit 1 }
         Write-Host "==================================================="
+        # 显式返回 0：脚本未调用外部程序时 $LASTEXITCODE 为空，调用方无法判断成功
+        exit 0
     } else {
         Write-Host "[FieldTest] No report generated within $TimeoutSeconds seconds."
         $LatestLog = Join-Path $McDir "logs\latest.log"

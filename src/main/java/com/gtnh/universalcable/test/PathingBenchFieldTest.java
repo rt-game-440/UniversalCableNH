@@ -9,6 +9,7 @@ import static net.minecraftforge.common.util.ForgeDirection.UP;
 import static net.minecraftforge.common.util.ForgeDirection.WEST;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +31,7 @@ import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridConnection;
 import appeng.api.networking.IGridHost;
 import appeng.api.networking.IGridNode;
+import appeng.api.exceptions.FailedConnection;
 import appeng.api.networking.pathing.IPathingGrid;
 import appeng.api.util.AEColor;
 import appeng.me.GridNode;
@@ -185,6 +187,8 @@ final class PathingBenchFieldTest {
                 check(online(LENGTH) == 1, "增量挂上的接口未在线");
                 incNotes.add(String.format("挂上 增量 %.3f ms", cache.uc$getLastUpdateNanos() / 1e6));
                 incNotes.add(compareWithFull(grid, cache));
+                incNotes.add(benchLeafCycle(grid, cache));
+                incNotes.add(compareWithFull(grid, cache));
                 mark(cache);
                 clearExtras();
                 return null;
@@ -213,6 +217,61 @@ final class PathingBenchFieldTest {
                 return "叶子设备挂上/拆下走增量、相连设备回退完整重算，结果均与完整重算逐节点一致；" + String.join("；", incNotes);
             }
         }
+    }
+
+    private static final int CYCLE_WARMUP = 50, CYCLES = 200, FULL_TICKS = 40;
+
+    /**
+     * 热态基准：对末端那台接口反复断开/重建唯一的 AE 连接（与实际拆装走同一条节点移除、网格合并路径），
+     * 分别计时每次频道更新 tick，并在同一网络上计时完整重算 tick 作对照。全部断开/重建都必须走增量。
+     */
+    private String benchLeafCycle(IGrid grid, IUniversalPathingCache cache) {
+        IPathingGrid pg = grid.getCache(IPathingGrid.class);
+        IGridNode leaf = ((IGridHost) world.getTileEntity(x + LENGTH, y, universalZ())).getGridNode(UNKNOWN);
+        check(leaf != null && leaf.getConnections().size() == 1, "末端接口应只有一条连接");
+        IGridConnection connection = leaf.getConnections().iterator().next();
+        IGridNode parent = connection.getOtherSide(leaf);
+
+        int incBefore = cache.uc$getIncrementalUpdates(), fullBefore = cache.uc$getFullUpdates();
+        long[] detach = new long[CYCLES], attach = new long[CYCLES];
+        for (int i = -CYCLE_WARMUP; i < CYCLES; i++) {
+            connection.destroy();
+            long start = System.nanoTime();
+            pg.onUpdateTick();
+            long detachNanos = System.nanoTime() - start;
+            try {
+                connection = AEApi.instance().createGridConnection(parent, leaf);
+            } catch (FailedConnection e) {
+                throw new AssertionError("重建末端连接失败：" + e.getMessage(), e);
+            }
+            start = System.nanoTime();
+            pg.onUpdateTick();
+            if (i >= 0) {
+                detach[i] = detachNanos;
+                attach[i] = System.nanoTime() - start;
+            }
+        }
+        check(leaf.getGrid() == grid, "重建连接后末端接口未回到原网络");
+        int inc = cache.uc$getIncrementalUpdates() - incBefore, full = cache.uc$getFullUpdates() - fullBefore;
+        check(inc == 2 * (CYCLE_WARMUP + CYCLES) && full == 0,
+            "热态循环应全部走增量：增量 " + inc + " 次、完整 " + full + " 次，回退原因：" + cache.uc$getFallbackReason());
+
+        long[] fullTicks = new long[FULL_TICKS];
+        for (int i = -CYCLE_WARMUP; i < FULL_TICKS; i++) {
+            pg.repath();
+            long start = System.nanoTime();
+            pg.onUpdateTick();
+            if (i >= 0) fullTicks[i] = System.nanoTime() - start;
+        }
+        double attachMedian = median(attach), detachMedian = median(detach), fullMedian = median(fullTicks);
+        return String.format("热态 %d 次中位：挂上 %.4f ms、拆下 %.4f ms，完整重算 %.3f ms（加速 %.0f×）", CYCLES, attachMedian,
+            detachMedian, fullMedian, fullMedian / Math.max(attachMedian, detachMedian));
+    }
+
+    private static double median(long[] nanos) {
+        long[] sorted = nanos.clone();
+        Arrays.sort(sorted);
+        return sorted[sorted.length / 2] / 1e6;
     }
 
     private void attach(int offset) {
