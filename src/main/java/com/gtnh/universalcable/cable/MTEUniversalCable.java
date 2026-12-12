@@ -28,6 +28,7 @@ import com.gtnh.universalcable.UniversalConfig;
 import com.gtnh.universalcable.ae2.CableParts;
 import com.gtnh.universalcable.ae2.IUniversalChannelNode;
 import com.gtnh.universalcable.ae2.UniversalChannelStats;
+import com.gtnh.universalcable.client.GlassCableRenderer;
 import com.gtnh.universalcable.client.PartRenderer;
 import com.gtnh.universalcable.network.CableNetworkManager;
 import com.gtnh.universalcable.network.CableSize;
@@ -61,19 +62,15 @@ import appeng.parts.p2p.IPartGT5Power;
 import appeng.util.Platform;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
-import gregtech.api.enums.Dyes;
 import gregtech.api.enums.GTValues;
-import gregtech.api.enums.MaterialIconRegistry;
 import gregtech.api.enums.Materials;
-import gregtech.api.enums.Textures;
-import gregtech.api.interfaces.IIconContainer;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.BaseMetaPipeEntity;
 import gregtech.api.metatileentity.implementations.MTECable;
+import gregtech.api.render.ISBRInventoryContext;
 import gregtech.api.render.ISBRWorldContext;
-import gregtech.api.render.TextureFactory;
 import io.netty.buffer.ByteBuf;
 import mcp.mobius.waila.api.IWailaConfigHandler;
 import mcp.mobius.waila.api.IWailaDataAccessor;
@@ -95,7 +92,6 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
 
     public final CableTier tier;
     public final CableSize size;
-    private final short[] tierRGBa;
 
     private static final String TAG_PARTS = "uc_parts";
     private CableParts parts;
@@ -118,21 +114,19 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
             size.thickness,
             superconductor(tier),
             0L,
-            size.amperage,
+            Long.MAX_VALUE,
             tier.maxVoltage,
             true,
             false);
         this.tier = tier;
         this.size = size;
-        this.tierRGBa = rgba(tier.colorRgb);
     }
 
     /** 世界内实例构造（由 {@link #newMetaEntity} 调用）。 */
     protected MTEUniversalCable(String name, CableTier tier, CableSize size) {
-        super(name, size.thickness, superconductor(tier), 0L, size.amperage, tier.maxVoltage, true, false);
+        super(name, size.thickness, superconductor(tier), 0L, Long.MAX_VALUE, tier.maxVoltage, true, false);
         this.tier = tier;
         this.size = size;
-        this.tierRGBa = rgba(tier.colorRgb);
     }
 
     @Override
@@ -153,17 +147,13 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
         };
     }
 
-    private static short[] rgba(int rgb) {
-        return new short[] { (short) (rgb >> 16 & 0xFF), (short) (rgb >> 8 & 0xFF), (short) (rgb & 0xFF), 0 };
-    }
-
     // ==================== 名称、描述、外观 ====================
 
     @Override
     public String getLocalizedName() {
         // GT 客户端在父类构造期间就会读取描述，此时子类字段尚未赋值
-        if (tier == null || size == null) return mName;
-        return StatCollector.translateToLocalFormatted("gtnhuniversalcable.cable.name", tier.tierName, size.suffix);
+        if (tier == null) return mName;
+        return StatCollector.translateToLocalFormatted("gtnhuniversalcable.cable.name", tier.tierName);
     }
 
     @Override
@@ -173,32 +163,44 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
 
     @Override
     public String[] getDescription() {
-        String[] base = super.getDescription();
-        String[] out = new String[base.length + 2];
-        System.arraycopy(base, 0, out, 0, base.length);
-        out[base.length] = StatCollector.translateToLocal("gtnhuniversalcable.cable.desc.me");
-        out[base.length + 1] = StatCollector.translateToLocal("gtnhuniversalcable.cable.desc.channel");
-        return out;
+        if (tier == null) return new String[0];
+        return new String[] { voltageText(), StatCollector.translateToLocal("tooltip.gtnhuniversalcable.amperage"),
+            StatCollector.translateToLocal("gtnhuniversalcable.cable.desc.me"),
+            StatCollector.translateToLocal("gtnhuniversalcable.cable.desc.channel") };
     }
 
-    /** 与 GT 绝缘线缆相同的结构：两端露出超导芯，绝缘层未染色时用电压等级色区分。 */
+    private String voltageText() {
+        return StatCollector.translateToLocalFormatted("tooltip.gtnhuniversalcable.voltage",
+            String.format("%,d", tier.maxVoltage), tier.tierName);
+    }
+
+    private long throughput() {
+        return energyNetwork == null ? 0L : energyNetwork.getLastTickTransferredEU();
+    }
+
+    private static String throughputText(long eut) {
+        return StatCollector.translateToLocalFormatted("waila.gtnhuniversalcable.throughput", String.format("%,d", eut));
+    }
+
+    @Override
+    public String[] getInfoData() {
+        return new String[] { voltageText(), throughputText(throughput()) };
+    }
+
+    // 仅在有覆盖板时委托 GT 绘制覆盖板，管体单独由 GlassCableRenderer 负责。
+    private static final ITexture[] NO_PIPE = new ITexture[0];
+
     @Override
     public ITexture[] getTexture(IGregTechTileEntity base, ForgeDirection side, int facing, int colorIndex,
         boolean connected, boolean redstone) {
-        short[] insulation = Dyes.getModulation(colorIndex, tierRGBa);
-        if (!connected) return new ITexture[] { TextureFactory.of(Textures.BlockIcons.INSULATION_FULL, insulation) };
-        return new ITexture[] {
-            TextureFactory.of(mMaterial.mIconSet.mTextures[MaterialIconRegistry.IconType.WIRE.ordinal()], mMaterial.mRGBa),
-            TextureFactory.of(insulationRing(getThickness()), insulation) };
+        return NO_PIPE;
     }
 
-    private static IIconContainer insulationRing(float thickness) {
-        if (thickness < 0.374F) return Textures.BlockIcons.INSULATION_TINY;
-        if (thickness < 0.499F) return Textures.BlockIcons.INSULATION_SMALL;
-        if (thickness < 0.624F) return Textures.BlockIcons.INSULATION_MEDIUM;
-        if (thickness < 0.749F) return Textures.BlockIcons.INSULATION_MEDIUM_PLUS;
-        if (thickness < 0.874F) return Textures.BlockIcons.INSULATION_LARGE;
-        return Textures.BlockIcons.INSULATION_HUGE;
+    @Override
+    @SideOnly(Side.CLIENT)
+    public boolean renderInInventory(ISBRInventoryContext ctx) {
+        GlassCableRenderer.inventory(ctx, tier);
+        return true;
     }
 
     public CableParts parts() { return parts; }
@@ -314,14 +316,20 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
     @Override
     @SideOnly(Side.CLIENT)
     public boolean renderInWorld(ISBRWorldContext ctx) {
-        boolean rendered = super.renderInWorld(ctx);
-        if (parts != null) {
-            PartRenderer.renderStubs(this, parts, ctx);
+        var base = getBaseMetaTileEntity();
+        if (base == null) return false;
+        for (var side : ForgeDirection.VALID_DIRECTIONS) {
+            if (base.hasCoverAtSide(side)) {
+                super.renderInWorld(ctx);
+                break;
+            }
+        }
+        GlassCableRenderer.world(ctx, this);
+        if (parts != null && ctx.canRenderInPass(pass -> pass == 0)) {
             BusRenderHelper.instances.get().setPass(0);
-            var base = getBaseMetaTileEntity();
             parts.renderStatic(ctx.getBlockAccess(), base.getXCoord(), base.getYCoord(), base.getZCoord());
         }
-        return rendered;
+        return true;
     }
 
     @Override
@@ -656,11 +664,6 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
     }
 
     @Override
-    public CableSize getSize() {
-        return size;
-    }
-
-    @Override
     public boolean isNodeValid() {
         IGregTechTileEntity base = getBaseMetaTileEntity();
         return !burnedOut && base != null
@@ -879,12 +882,12 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
         boolean valid = true;
     }
 
-    // ==================== WAILA：在 GT 原生信息后追加 ME 信息 ====================
+    // ==================== WAILA：电压、整网实时吞吐与 ME 信息 ====================
 
     @Override
     public void getWailaNBTData(EntityPlayerMP player, TileEntity tile, NBTTagCompound tag, World world, int x, int y,
         int z) {
-        super.getWailaNBTData(player, tile, tag, world, x, y, z);
+        tag.setLong("uc_eut", throughput());
         tag.setBoolean("ucMeOnline", gridNode != null && gridNode.isActive());
         tag.setInteger("ucMeDevices", getHostedAEDeviceCount());
     }
@@ -892,9 +895,10 @@ public class MTEUniversalCable extends MTECable implements IGridBlock, IUniversa
     @Override
     public void getWailaBody(ItemStack stack, List<String> tip, IWailaDataAccessor accessor,
         IWailaConfigHandler config) {
-        super.getWailaBody(stack, tip, accessor, config);
+        tip.add(voltageText());
         NBTTagCompound tag = accessor.getNBTData();
         if (tag == null || !tag.hasKey("ucMeDevices")) return;
+        tip.add(throughputText(tag.getLong("uc_eut")));
         tip.add(StatCollector.translateToLocalFormatted(
             tag.getBoolean("ucMeOnline") ? "gtnhuniversalcable.waila.me.online" : "gtnhuniversalcable.waila.me.offline",
             tag.getInteger("ucMeDevices")));

@@ -9,7 +9,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 
-import com.gtnh.universalcable.network.CableSize;
 import com.gtnh.universalcable.network.CableTier;
 
 import cpw.mods.fml.relauncher.Side;
@@ -39,16 +38,12 @@ public class ItemBlockWirelessTransceiver extends ItemBlock {
     @SuppressWarnings("unchecked")
     public void addInformation(ItemStack stack, EntityPlayer player, List list, boolean advanced) {
         CableTier tier = CableTier.fromOrdinal(stack.getItemDamage());
-        long maxPower = tier.maxVoltage * (long) CableSize.X16.amperage;
         list.add(
             EnumChatFormatting.AQUA + StatCollector.translateToLocalFormatted(
                 "tooltip.gtnhuniversalcable.voltage",
                 String.format("%,d", tier.maxVoltage),
                 tier.tierName));
-        list.add(
-            EnumChatFormatting.YELLOW + StatCollector.translateToLocalFormatted(
-                "tooltip.gtnhuniversalcable.wireless_cap",
-                String.format("%,d", maxPower)));
+        list.add(EnumChatFormatting.YELLOW + StatCollector.translateToLocal("tooltip.gtnhuniversalcable.amperage"));
         list.add(EnumChatFormatting.GREEN + StatCollector.translateToLocal("tooltip.gtnhuniversalcable.wireless_desc"));
         list.add(EnumChatFormatting.LIGHT_PURPLE + StatCollector.translateToLocal("tooltip.gtnhuniversalcable.ae2"));
     }

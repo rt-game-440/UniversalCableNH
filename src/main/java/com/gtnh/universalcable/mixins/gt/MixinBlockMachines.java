@@ -1,9 +1,13 @@
 package com.gtnh.universalcable.mixins.gt;
 
 import java.util.EnumSet;
+import java.util.List;
 
 import net.minecraft.block.material.Material;
+import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.IBlockAccess;
@@ -14,10 +18,12 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.gtnh.universalcable.ae2.CablePartHost;
 import com.gtnh.universalcable.ae2.CableParts;
+import com.gtnh.universalcable.cable.UniversalCables;
 
 import gregtech.api.items.GTGenericBlock;
 import gregtech.common.blocks.BlockMachines;
@@ -27,6 +33,12 @@ import gregtech.common.blocks.BlockMachines;
 public abstract class MixinBlockMachines extends GTGenericBlock {
 
     protected MixinBlockMachines() { super(null, null, Material.iron); }
+
+    /** GT 默认枚举全部非空 MTE 槽位，创造栏和 NEI 只列出正式线缆。 */
+    @Inject(method = "getSubBlocks", at = @At("RETURN"), require = 0)
+    private void uc$hideLegacy(Item item, CreativeTabs tab, List<ItemStack> items, CallbackInfo ci) {
+        items.removeIf(stack -> stack != null && stack.getItem() == item && UniversalCables.isLegacy(stack.getItemDamage()));
+    }
 
     @Unique
     private static CableParts uc$parts(IBlockAccess world, int x, int y, int z) {

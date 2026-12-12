@@ -6,7 +6,6 @@ import com.gtnh.universalcable.CommonProxy;
 import com.gtnh.universalcable.UniversalCableMod;
 import com.gtnh.universalcable.UniversalConfig;
 import com.gtnh.universalcable.cable.UniversalCables;
-import com.gtnh.universalcable.network.CableSize;
 import com.gtnh.universalcable.network.CableTier;
 
 import appeng.api.AEApi;
@@ -23,8 +22,8 @@ import gregtech.api.util.GTUtility;
  * GTNH 2.9.x 进度配方注册：
  * <ul>
  *   <li>有线万用线缆：1 根对应阶段超导线 + AE2 致密线缆 + 焊锡合金 -> 默认产出 4 根万用线缆（单位长度造价低于纯超导线）</li>
- *   <li>无线万用收发器：对应阶段 16x 万用线缆 + 发射器 + 传感器 + AE2 致密线缆</li>
- *   <li>无线绑定器：IV 发射器 + IV 1x 万用线缆 + AE2 致密线缆</li>
+ *   <li>无线万用收发器：2 根对应阶段万用线缆 + 发射器 + 传感器 + AE2 致密线缆</li>
+ *   <li>无线绑定器：IV 发射器 + IV 万用线缆 + AE2 致密线缆</li>
  * </ul>
  */
 public final class UniversalCableRecipes {
@@ -41,36 +40,28 @@ public final class UniversalCableRecipes {
 
             long recipeEut = Math.max(120L, tier.maxVoltage / 4L);
 
-            for (CableSize size : CableSize.VALUES) {
-                OrePrefixes prefix = resolveWirePrefix(size);
-                ItemStack superWire = GTOreDictUnificator.get(prefix, scMat, 1L);
-                if (superWire == null) continue;
-
-                int denseCount = denseCableCountFor(size);
-                ItemStack denseCable = AEApi.instance().definitions().parts().cableDense()
-                    .stack(AEColor.Transparent, denseCount);
-                ItemStack output = UniversalCables.stack(tier, size, outputMult);
-
-                GTValues.RA.stdBuilder()
-                    .itemInputs(superWire, denseCable, GTUtility.getIntegratedCircuit(1))
-                    .fluidInputs(Materials.SolderingAlloy.getMolten(72L * size.amperage))
-                    .itemOutputs(output)
-                    .duration(100)
-                    .eut(recipeEut)
-                    .addTo(RecipeMaps.assemblerRecipes);
-                registered++;
-            }
+            ItemStack superWire = GTOreDictUnificator.get(OrePrefixes.wireGt02, scMat, 1L);
+            if (superWire == null) continue;
+            ItemStack denseCable = AEApi.instance().definitions().parts().cableDense().stack(AEColor.Transparent, 2);
+            GTValues.RA.stdBuilder()
+                .itemInputs(superWire, denseCable, GTUtility.getIntegratedCircuit(1))
+                .fluidInputs(Materials.SolderingAlloy.getMolten(144L))
+                .itemOutputs(UniversalCables.stack(tier, outputMult))
+                .duration(100)
+                .eut(recipeEut)
+                .addTo(RecipeMaps.assemblerRecipes);
+            registered++;
 
             // 对应电压等级的无线万用收发器
             ItemStack emitter = resolveEmitter(tier);
             ItemStack sensor = resolveSensor(tier);
             ItemStack dense4 = AEApi.instance().definitions().parts().cableDense().stack(AEColor.Transparent, 4);
-            ItemStack cable16x = UniversalCables.stack(tier, CableSize.X16, 2);
+            ItemStack cables = UniversalCables.stack(tier, 2);
             ItemStack transceiverOut = new ItemStack(CommonProxy.BLOCK_WIRELESS_TRANSCEIVER, 1, tier.ordinal());
 
             if (emitter != null && sensor != null) {
                 GTValues.RA.stdBuilder()
-                    .itemInputs(cable16x, emitter, sensor, dense4, GTUtility.getIntegratedCircuit(2))
+                    .itemInputs(cables, emitter, sensor, dense4, GTUtility.getIntegratedCircuit(2))
                     .fluidInputs(Materials.SolderingAlloy.getMolten(576L))
                     .itemOutputs(transceiverOut)
                     .duration(200)
@@ -82,7 +73,7 @@ public final class UniversalCableRecipes {
 
         // 无线绑定器配方（IV 阶段即可制作）
         {
-            ItemStack ivCable = UniversalCables.stack(CableTier.IV, CableSize.X1, 1);
+            ItemStack ivCable = UniversalCables.stack(CableTier.IV, 1);
             ItemStack dense1 = AEApi.instance().definitions().parts().cableDense().stack(AEColor.Transparent, 1);
             GTValues.RA.stdBuilder()
                 .itemInputs(
@@ -99,26 +90,6 @@ public final class UniversalCableRecipes {
         }
 
         UniversalCableMod.LOG.info("Registered {} GTNH assembler recipes for Universal Cable NH.", registered);
-    }
-
-    private static int denseCableCountFor(CableSize size) {
-        return switch (size) {
-            case X1 -> 1;
-            case X2 -> 2;
-            case X4 -> 3;
-            case X8 -> 4;
-            case X16 -> 6;
-        };
-    }
-
-    private static OrePrefixes resolveWirePrefix(CableSize size) {
-        return switch (size) {
-            case X1 -> OrePrefixes.wireGt01;
-            case X2 -> OrePrefixes.wireGt02;
-            case X4 -> OrePrefixes.wireGt04;
-            case X8 -> OrePrefixes.wireGt08;
-            case X16 -> OrePrefixes.wireGt16;
-        };
     }
 
     private static Materials resolveSuperconductor(CableTier tier) {

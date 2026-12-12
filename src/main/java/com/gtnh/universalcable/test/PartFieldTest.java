@@ -62,6 +62,7 @@ import appeng.parts.p2p.PartP2PTunnel;
 import appeng.parts.reporting.PartCraftingTerminal;
 import appeng.parts.reporting.PartPatternTerminal;
 import appeng.parts.reporting.PartStorageMonitor;
+import appeng.tile.powersink.AERootPoweredTile;
 import appeng.util.item.AEItemStack;
 import com.mojang.authlib.GameProfile;
 import gregtech.api.enums.ItemList;
@@ -206,7 +207,8 @@ final class PartFieldTest {
         int py = dropY();
         world.func_147480_a(dropX(0), py, z, true);
         ((IGregTechTileEntity) world.getTileEntity(dropX(1), py, z)).injectEnergyUnits(UNKNOWN, 32768, 1);
-        ((IGregTechTileEntity) world.getTileEntity(dropX(2), py, z)).injectEnergyUnits(UNKNOWN, 8192, 2);
+        long accepted = ((IGregTechTileEntity) world.getTileEntity(dropX(2), py, z)).injectEnergyUnits(UNKNOWN, 8192, 64);
+        check(accepted >= 2, "旧 1x 线未突破原额定电流: " + accepted);
         FieldTestRunner.placeGTOrAEBlock(world, player, UniversalCables.stack(CableTier.LuV, CableSize.X1, 1), dropX(3) + 1, py, z, null);
         var low = (IGregTechTileEntity) world.getTileEntity(dropX(3), py, z);
         ((MTEUniversalCable) low.getMetaTileEntity()).connect(EAST);
@@ -216,8 +218,15 @@ final class PartFieldTest {
         for (int i = 0; i < 4; i++) {
             int px = dropX(i), py = dropY();
             var panel = AEApi.instance().definitions().parts().craftingTerminal().maybeStack(1).get();
-            var wire = UniversalCables.stack(CableTier.IV, CableSize.X1, 1);
+            var wire = UniversalCables.stack(CableTier.IV, 1);
             var apple = new ItemStack(Items.apple);
+            if (i == 2) {
+                var host = PartPlacement.getExistingHost(world.getTileEntity(px, py, z));
+                check(host != null && host.getPart(SOUTH) instanceof PartCraftingTerminal terminal
+                    && terminal.getInventoryByName("crafting").getStackInSlot(0).stackSize == 3
+                    && count(px, py, panel) == 0 && count(px, py, apple) == 0, "大电流损坏线缆或部件");
+                continue;
+            }
             check(world.getTileEntity(px, py, z) == null && count(px, py, panel) == 1 && count(px, py, apple) == 3
                 && count(px, py, wire) == (i == 0 ? 1 : 0), "掉落异常 " + i + " block=" + world.getBlock(px, py, z)
                     + " panel=" + count(px, py, panel) + " apples=" + count(px, py, apple) + " wire=" + count(px, py, wire));
@@ -481,6 +490,29 @@ final class PartFieldTest {
     }
 
     // 复用 T30 的分支：控制器隔着 ME 线缆，电只能经 ME 网络过去
+    /** 在致密 ME 分支上临时扩容真实控制器，隔开 GT 直连接收器的 int 接口。 */
+    String verifyBulkCharge() {
+        var controller = (AERootPoweredTile) world.getTileEntity(x + 2, y, z);
+        double capacity = controller.getInternalMaxPower();
+        double before = controller.getAECurrentPower();
+        long offered = 1L << 32;
+        try {
+            controller.setInternalMaxPower(4.0 * offered);
+            // 首次得电后 AE2 会撤去空网 1000 AE 缓冲，直接核对储能增量与源端整包扣电。
+            var wire = cable(0);
+            long amps = wire.injectEnergyUnits(UNKNOWN, 8192, offered / 8192);
+            double gained = controller.getAECurrentPower() - before;
+            long residual = wire.getEnergyNetwork().getResidualEU();
+            String detail = "IV 源扣 " + amps + "A (" + amps * 8192 + " EU)，控制器 +" + (long) gained
+                + " AE，结余 " + residual + " EU";
+            check(amps * 8192 == offered && gained == 2.0 * offered && residual == 0, detail);
+            return detail;
+        } finally {
+            controller.setInternalCurrentPower(before);
+            controller.setInternalMaxPower(capacity);
+        }
+    }
+
     String verifyBranchPower() {
         var controller = (IAEPowerStorage) world.getTileEntity(x + 2, y, z);
         var wire = (IGregTechTileEntity) world.getTileEntity(x, y, z);

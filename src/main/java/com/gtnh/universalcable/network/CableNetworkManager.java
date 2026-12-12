@@ -76,10 +76,11 @@ public final class CableNetworkManager {
                 }
             }
         } else if (event.phase == TickEvent.Phase.END && !activeNetworksThisTick.isEmpty()) {
-            for (UniversalEnergyNetwork net : activeNetworksThisTick) {
+            // 最后一次传输后的空闲 tick 还需清零一次，否则面板会一直显示上次读数。
+            activeNetworksThisTick.removeIf(net -> {
                 net.onTickReset();
-            }
-            activeNetworksThisTick.clear();
+                return net.getLastTickTransferredEU() == 0L;
+            });
         }
     }
 

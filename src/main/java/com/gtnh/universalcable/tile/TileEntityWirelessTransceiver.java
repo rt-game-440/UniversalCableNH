@@ -29,7 +29,6 @@ import com.gtnh.universalcable.UniversalConfig;
 import com.gtnh.universalcable.ae2.IUniversalChannelNode;
 import com.gtnh.universalcable.ae2.UniversalChannelStats;
 import com.gtnh.universalcable.network.CableNetworkManager;
-import com.gtnh.universalcable.network.CableSize;
 import com.gtnh.universalcable.network.CableTier;
 import com.gtnh.universalcable.network.ICableNode;
 import com.gtnh.universalcable.network.IEnergyEndpoint;
@@ -56,7 +55,7 @@ import gregtech.api.interfaces.tileentity.IEnergyConnected;
  * <ul>
  *   <li>Zero-Tick（canUpdate() == false）</li>
  *   <li>跨维度共享 GTEU 自适应电网 + AE2 单频道星型网络</li>
- *   <li>内置 ModularUI2 易管理界面：创建/切换频道名、调节内径限流倍率、查看实时吞吐与在线节点数</li>
+ *   <li>内置 ModularUI2 易管理界面：创建/切换频道名、查看实时吞吐与在线节点数</li>
  * </ul>
  */
 public class TileEntityWirelessTransceiver extends TileEntity
@@ -65,13 +64,11 @@ public class TileEntityWirelessTransceiver extends TileEntity
     private static final String TAG_CHANNEL_ID = "uc_ch_id";
     private static final String TAG_CHANNEL_NAME = "uc_ch_name";
     private static final String TAG_OWNER = "uc_owner";
-    private static final String TAG_SIZE = "uc_size";
     private static final String TAG_PUBLIC = "uc_public";
 
     private UUID channelId;
     private String channelName = "";
     private UUID ownerUuid;
-    private CableSize sizeLimit = CableSize.X16;
     private boolean createAsPublic = false;
 
     private IGridNode aeGridNode;
@@ -88,22 +85,6 @@ public class TileEntityWirelessTransceiver extends TileEntity
             return CableTier.fromOrdinal(getBlockMetadata());
         }
         return CableTier.IV;
-    }
-
-    @Override
-    public CableSize getSize() {
-        return sizeLimit;
-    }
-
-    public void cycleSizeLimit() {
-        int next = (sizeLimit.ordinal() + 1) % CableSize.VALUES.length;
-        sizeLimit = CableSize.fromOrdinal(next);
-        markDirty();
-        if (worldObj != null && !worldObj.isRemote && channelId != null) {
-            WirelessNetworkManager.INSTANCE.unregisterNode(channelId, this);
-            WirelessNetworkManager.INSTANCE.registerNode(channelId, this);
-            worldObj.markBlockForUpdate(xCoord, yCoord, zCoord);
-        }
     }
 
     @Override
@@ -227,9 +208,6 @@ public class TileEntityWirelessTransceiver extends TileEntity
         var aeDevicesSync = SyncHandlers.intNumber(this::getHostedAEDeviceCount, ignored -> {});
         syncManager.syncValue("aeDevices", aeDevicesSync);
 
-        var sizeSync = SyncHandlers.intNumber(() -> sizeLimit.amperage, ignored -> cycleSizeLimit());
-        syncManager.syncValue("sizeAmps", sizeSync);
-
         var publicSync = SyncHandlers.bool(() -> createAsPublic, val -> {
             createAsPublic = val;
             markDirty();
@@ -239,52 +217,38 @@ public class TileEntityWirelessTransceiver extends TileEntity
         // 标题
         panel.child(
             new TextWidget<>(
-                IKey.str("万用无线收发器 [" + getTier().tierName + "]")).pos(8, 8));
+                IKey.lang("gui.gtnhuniversalcable.title", getTier().tierName)).pos(8, 8));
 
         // 频道名输入框（回车即绑定或新建）
-        panel.child(new TextWidget<>(IKey.str("无线频道名:")).pos(8, 24));
+        panel.child(new TextWidget<>(IKey.lang("gui.gtnhuniversalcable.channel")).pos(8, 24));
         panel.child(
             new TextFieldWidget().value(channelNameSync)
                 .pos(8, 36)
                 .size(184, 18));
 
-        // 切换公私有 + 切换内径限流
+        // 切换公私有
         panel.child(
             new ButtonWidget<>().pos(8, 60)
                 .size(88, 18)
-                .overlay(IKey.dynamic(() -> publicSync.getBoolValue() ? "权限: 公共" : "权限: 私有"))
+                .overlay(IKey.lang(() -> publicSync.getBoolValue() ? "gui.gtnhuniversalcable.public" : "gui.gtnhuniversalcable.private"))
                 .onMousePressed(mouseButton -> {
                     publicSync.setBoolValue(!publicSync.getBoolValue());
                     return true;
                 }));
 
-        panel.child(
-            new ButtonWidget<>().pos(104, 60)
-                .size(88, 18)
-                .overlay(IKey.dynamic(() -> "内径限流: " + sizeSync.getIntValue() + "A"))
-                .onMousePressed(mouseButton -> {
-                    sizeSync.setIntValue(sizeSync.getIntValue());
-                    return true;
-                }));
-
-        // 实时状态展示
-        panel.child(
-            new TextWidget<>(
-                IKey.dynamic(
-                    () -> String.format(
-                        "EU 吞吐: %,d / %,d EU/t",
-                        throughputSync.getLongValue(),
-                        getTier().maxVoltage * (long) sizeSync.getIntValue()))).pos(8, 86));
+        panel.child(new TextWidget<>(IKey.lang("tooltip.gtnhuniversalcable.amperage")).pos(102, 65));
+        panel.child(new TextWidget<>(IKey.dynamic(() -> String.format("%,d EU/t", throughputSync.getLongValue())))
+            .pos(8, 86));
 
         panel.child(
             new TextWidget<>(
-                IKey.dynamic(() -> "在线无线节点: " + onlineNodesSync.getIntValue() + " 个")).pos(8, 102));
+                IKey.lang("waila.gtnhuniversalcable.wireless_nodes", () -> new Object[] { onlineNodesSync.getIntValue() })).pos(8, 102));
 
         panel.child(
             new TextWidget<>(
-                IKey.dynamic(() -> "AE 频道: 1 (承载 " + aeDevicesSync.getIntValue() + " 台设备)")).pos(8, 118));
+                IKey.lang("waila.gtnhuniversalcable.ae_status", () -> new Object[] { aeDevicesSync.getIntValue() })).pos(8, 118));
 
-        panel.child(new TextWidget<>(IKey.str("提示: 同名频道自动跨维度互联")).pos(8, 134));
+        panel.child(new TextWidget<>(IKey.lang("gui.gtnhuniversalcable.hint")).pos(8, 134));
 
         return panel;
     }
@@ -455,7 +419,6 @@ public class TileEntityWirelessTransceiver extends TileEntity
         channelId = tag.hasKey(TAG_CHANNEL_ID) ? UUID.fromString(tag.getString(TAG_CHANNEL_ID)) : null;
         channelName = tag.getString(TAG_CHANNEL_NAME);
         ownerUuid = tag.hasKey(TAG_OWNER) ? UUID.fromString(tag.getString(TAG_OWNER)) : null;
-        sizeLimit = CableSize.fromOrdinal(tag.hasKey(TAG_SIZE) ? tag.getInteger(TAG_SIZE) : CableSize.X16.ordinal());
         createAsPublic = tag.getBoolean(TAG_PUBLIC);
     }
 
@@ -469,7 +432,6 @@ public class TileEntityWirelessTransceiver extends TileEntity
         if (ownerUuid != null) {
             tag.setString(TAG_OWNER, ownerUuid.toString());
         }
-        tag.setInteger(TAG_SIZE, sizeLimit.ordinal());
         tag.setBoolean(TAG_PUBLIC, createAsPublic);
     }
 

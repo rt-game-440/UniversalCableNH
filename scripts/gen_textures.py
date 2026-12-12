@@ -22,24 +22,26 @@ def write_png(path: str, width: int, height: int, pixels: list[tuple[int, int, i
         f.write(png)
 
 
-def gen_cable_texture(path: str) -> None:
-    # 16x16 灰度超导万用线缆纹理（搭配运行期电压等级染色）
-    px = []
-    for y in range(16):
-        for x in range(16):
-            border = x in (0, 15) or y in (0, 15)
-            inner_frame = x in (1, 14) or y in (1, 14)
-            ae_stripe = (x + y) % 5 == 0 and 3 <= x <= 12 and 3 <= y <= 12
-            if border:
-                px.append((130, 135, 145, 255))
-            elif inner_frame:
-                px.append((175, 182, 195, 255))
-            elif ae_stripe:
-                px.append((255, 255, 255, 255))
-            else:
-                shade = 205 + ((x * 7 + y * 13) % 25)
-                px.append((shade, shade, min(255, shade + 10), 255))
-    write_png(path, 16, 16, px)
+def gen_cable_textures(folder: str) -> None:
+    # GT 按方块坐标裁切 UV，玻璃占中央 16 像素，芯占 8 像素。沿轴不画横缝。
+    def pixel(x: int, y: int, shape: str, glass: bool):
+        u, v = abs(x - 31.5), abs(y - 31.5)
+        d = {"h": v, "v": u, "end": max(u, v), "join": 0}[shape]
+        if not glass:
+            shade = 183 if d >= 3 else 227 if d >= 2 else 255
+            return shade, shade, shade, 255
+        if d >= 7:
+            return 239, 252, 255, 211
+        if d >= 6:
+            return 129, 191, 215, 114
+        if d >= 5 and (y if shape == "h" else x) < 32:
+            return 255, 255, 255, 144
+        return 203, 237, 248, 70
+
+    for layer in ("core", "glass"):
+        for shape in ("h", "v", "end", "join"):
+            px = [pixel(x, y, shape, layer == "glass") for y in range(64) for x in range(64)]
+            write_png(f"{folder}/cable_{layer}_{shape}.png", 64, 64, px)
 
 
 def gen_transceiver_texture(path: str) -> None:
@@ -92,7 +94,7 @@ def gen_linker_texture(path: str) -> None:
 
 if __name__ == "__main__":
     base = "src/main/resources/assets/gtnhuniversalcable/textures"
-    gen_cable_texture(f"{base}/blocks/universal_cable.png")
+    gen_cable_textures(f"{base}/blocks")
     gen_transceiver_texture(f"{base}/blocks/wireless_transceiver.png")
     gen_linker_texture(f"{base}/items/wireless_linker.png")
-    print("Generated 3 textures successfully.")
+    print("Generated cable, transceiver and linker textures.")

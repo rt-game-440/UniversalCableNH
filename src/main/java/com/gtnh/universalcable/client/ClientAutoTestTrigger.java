@@ -8,6 +8,8 @@ import net.minecraft.world.WorldType;
 import net.minecraftforge.client.event.GuiOpenEvent;
 
 import com.gtnh.universalcable.UniversalCableMod;
+import com.gtnh.universalcable.cable.UniversalCables;
+import com.gtnh.universalcable.network.CableTier;
 import com.gtnh.universalcable.test.FieldTestRunner;
 
 import cpw.mods.fml.client.FMLClientHandler;
@@ -26,6 +28,7 @@ public final class ClientAutoTestTrigger {
     public static final ClientAutoTestTrigger INSTANCE = new ClientAutoTestTrigger();
 
     private int cameraTicks;
+    private boolean originalHideGui;
     private int restartTicks;
     private String saveDir;
     private boolean worldLaunched = false;
@@ -77,7 +80,27 @@ public final class ClientAutoTestTrigger {
 
     /** 第 40 帧：正视万用线缆中心；第 80 帧：视线下移到线缆东侧（原版 GT 超导线方向）。 */
     private boolean captureFrame() {
-        return cameraTicks == 40 || cameraTicks == 80;
+        return cameraTicks == 40 || cameraTicks == 80
+            || (FieldTestRunner.partCamera == null && (cameraTicks == 150 || cameraTicks == 180 || cameraTicks == 220 || cameraTicks == 260));
+    }
+
+    /** NEI 仅存在于整合包客户端，不给服务端添加链接依赖。 */
+    private static String checkNEICables() {
+        try {
+            var items = (java.util.List<?>) Class.forName("codechicken.nei.ItemList").getField("items").get(null);
+            var ids = new java.util.HashSet<Integer>();
+            for (Object item : items) {
+                if (item instanceof net.minecraft.item.ItemStack stack && FieldTestRunner.isUniversalCableStack(stack)) {
+                    int id = stack.getItemDamage();
+                    if (UniversalCables.isLegacy(id)) return "NEI 出现旧线缆 ID " + id;
+                    if (!ids.add(id)) return "NEI 重复列出 ID " + id;
+                }
+            }
+            return ids.size() == CableTier.VALUES.length ? null : "NEI 正式线缆只有 " + ids.size() + " 档";
+        } catch (ReflectiveOperationException e) {
+            UniversalCableMod.LOG.warn("[UC-FieldTest] 无法读取 NEI 物品列表", e);
+            return "无法读取 NEI 物品列表：" + e;
+        }
     }
 
     @SubscribeEvent
@@ -89,7 +112,27 @@ public final class ClientAutoTestTrigger {
         if (FieldTestRunner.camera != null && !FieldTestRunner.screenshotsDone && client.thePlayer != null) {
             if (!captureFrame()) cameraTicks++;
             if (cameraTicks == 60) client.thePlayer.rotationYaw = 200F;
-            if (cameraTicks >= 90) {
+            if (cameraTicks == 92) {
+                FieldTestRunner.galleryRequested = true;
+                originalHideGui = client.gameSettings.hideGUI;
+                client.gameSettings.hideGUI = true;
+            }
+            if (cameraTicks == 155) client.gameSettings.hideGUI = originalHideGui;
+            if (cameraTicks == 160) client.displayGuiScreen(new net.minecraft.client.gui.inventory.GuiInventory(client.thePlayer));
+            if (cameraTicks == 190) {
+                FieldTestRunner.neiProblem = checkNEICables();
+                client.thePlayer.closeScreen();
+                client.gameSettings.hideGUI = true;
+                FieldTestRunner.closeupRequested = true;
+            }
+            if (cameraTicks == 230) {
+                client.gameSettings.hideGUI = originalHideGui;
+                FieldTestRunner.wirelessRequested = true;
+            }
+            if (cameraTicks >= 270) {
+                FieldTestRunner.openedWireless = client.currentScreen != null
+                    && client.currentScreen.getClass().getName().contains("modularui");
+                client.thePlayer.closeScreen();
                 cameraTicks = 0;
                 FieldTestRunner.screenshotsDone = true;
             }

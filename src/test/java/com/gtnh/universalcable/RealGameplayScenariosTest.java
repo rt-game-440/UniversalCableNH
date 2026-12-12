@@ -67,7 +67,7 @@ public class RealGameplayScenariosTest {
         }
 
         @Override
-        public long getDemandedEU() {
+        public long getDemandedEU(long availableEU) {
             return Math.max(0L, capacity - storedEU);
         }
 
@@ -78,15 +78,10 @@ public class RealGameplayScenariosTest {
                 exploded = true;
                 return 0L;
             }
-            long canTakeAmps = Math.min(amperage, maxInputAmperage);
-            long acceptedAmps = 0L;
-            for (long i = 0; i < canTakeAmps; i++) {
-                if (storedEU >= capacity) break;
-                storedEU = Math.min(capacity, storedEU + voltage);
-                totalReceivedEU += voltage;
-                acceptedAmps++;
-            }
-            return acceptedAmps;
+            long accepted = Math.min(Math.min(amperage, maxInputAmperage), (capacity - storedEU) / voltage);
+            storedEU += accepted * voltage;
+            totalReceivedEU += accepted * voltage;
+            return accepted;
         }
     }
 
@@ -109,10 +104,10 @@ public class RealGameplayScenariosTest {
             return tier;
         }
 
+        IEnergyEndpoint grid;
+
         @Override
-        public CableSize getSize() {
-            return size;
-        }
+        public IEnergyEndpoint gridEndpoint() { return grid; }
 
         @Override
         public boolean isNodeValid() {
@@ -250,7 +245,7 @@ public class RealGameplayScenariosTest {
     }
 
     @Test
-    @DisplayName("场景5：全 8 档电压（IV ~ UMV）与 5 种内径元数据和功率表完整正确")
+    @DisplayName("场景5：全 8 档电压（IV ~ UMV）与 5 种旧内径元数据完整正确")
     void testAll8TiersAnd5SizesMetadata() {
         assertEquals(8, CableTier.VALUES.length);
         assertEquals(5, CableSize.VALUES.length);
@@ -262,7 +257,7 @@ public class RealGameplayScenariosTest {
                 int meta = CableSize.toMeta(tier, size);
                 assertEquals(tier, CableTier.fromMeta(meta));
                 assertEquals(size, CableSize.fromMeta(meta));
-                assertTrue(tier.maxVoltage * (long) size.amperage > 0L);
+                assertEquals(tier.ordinal() * 5 + size.ordinal(), meta);
             }
         }
     }

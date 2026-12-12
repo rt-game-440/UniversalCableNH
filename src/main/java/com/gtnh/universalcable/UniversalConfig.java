@@ -29,7 +29,7 @@ public final class UniversalConfig {
                 "enableBurnoutFireEffect",
                 "general",
                 true,
-                "万用线缆与无线万用收发器因过压、过流或混接不同电压等级烧毁时，是否产生火焰与音效（关闭则直接消失）。");
+                "万用线缆与无线万用收发器因过压或混接不同电压等级烧毁时，是否产生火焰与音效（关闭则直接消失）。");
             enableRFOutput = cfg.getBoolean(
                 "enableRFOutput",
                 "general",

@@ -50,20 +50,18 @@ public class WailaUniversalCableProvider implements IWailaDataProvider {
             CableTier tier = wt.getTier();
             String chName = nbt.getString("uc_wname");
             long throughput = nbt.getLong("uc_eut");
-            long maxCap = nbt.getLong("uc_max");
             int online = nbt.getInteger("uc_online");
             int aeDevices = nbt.getInteger("uc_ae");
 
             currenttip.add(
                 EnumChatFormatting.AQUA + StatCollector.translateToLocalFormatted(
                     "waila.gtnhuniversalcable.wireless_channel",
-                    chName.isEmpty() ? "<未绑定>" : chName,
+                    chName.isEmpty() ? StatCollector.translateToLocal("gui.gtnhuniversalcable.unbound") : chName,
                     tier.tierName));
             currenttip.add(
                 EnumChatFormatting.YELLOW + StatCollector.translateToLocalFormatted(
                     "waila.gtnhuniversalcable.throughput",
-                    String.format("%,d", throughput),
-                    String.format("%,d", maxCap)));
+                    String.format("%,d", throughput)));
             currenttip.add(
                 EnumChatFormatting.GREEN + StatCollector.translateToLocalFormatted(
                     "waila.gtnhuniversalcable.wireless_nodes",
@@ -87,11 +85,8 @@ public class WailaUniversalCableProvider implements IWailaDataProvider {
         int y, int z) {
         if (te instanceof TileEntityWirelessTransceiver wt) {
             UniversalEnergyNetwork net = wt.getWirelessEnergyNetwork();
-            long maxCap = net != null ? net.getMaxThroughputPerTick()
-                : wt.getTier().maxVoltage * (long) wt.getSize().amperage;
             tag.setString("uc_wname", wt.getChannelName());
             tag.setLong("uc_eut", net != null ? net.getLastTickTransferredEU() : 0L);
-            tag.setLong("uc_max", maxCap);
             tag.setInteger(
                 "uc_online",
                 wt.getChannelId() != null ? WirelessNetworkManager.INSTANCE.getOnlineNodeCount(wt.getChannelId()) : 0);

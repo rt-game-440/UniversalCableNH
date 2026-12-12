@@ -156,7 +156,7 @@ public final class WorldEndpointAdapters {
         }
 
         @Override
-        public long getDemandedEU() {
+        public long getDemandedEU(long availableEU) {
             long v = getMaxInputVoltage();
             long a = getMaxInputAmperage();
             return v > Long.MAX_VALUE / a ? Long.MAX_VALUE : v * a;
@@ -222,12 +222,12 @@ public final class WorldEndpointAdapters {
 
         @Override
         public long getMaxInputAmperage() {
-            return cable.size.amperage;
+            return Long.MAX_VALUE;
         }
 
         @Override
-        public long getDemandedEU() {
-            return getMaxInputVoltage() * getMaxInputAmperage();
+        public long getDemandedEU(long availableEU) {
+            return availableEU;
         }
 
         @Override
@@ -269,12 +269,12 @@ public final class WorldEndpointAdapters {
 
         @Override
         public long getMaxInputAmperage() {
-            return transceiver.getSize().amperage;
+            return Long.MAX_VALUE;
         }
 
         @Override
-        public long getDemandedEU() {
-            return getMaxInputVoltage() * getMaxInputAmperage();
+        public long getDemandedEU(long availableEU) {
+            return availableEU;
         }
 
         @Override
@@ -321,7 +321,7 @@ public final class WorldEndpointAdapters {
         }
 
         @Override
-        public long getDemandedEU() {
+        public long getDemandedEU(long availableEU) {
             long cap = container.getEUCapacity();
             long stored = container.getStoredEU();
             return Math.max(0L, cap - stored);
@@ -369,15 +369,15 @@ public final class WorldEndpointAdapters {
 
         @Override
         public long getMaxInputAmperage() {
-            return Integer.MAX_VALUE;
+            return Long.MAX_VALUE;
         }
 
         @Override
-        public long getDemandedEU() {
+        public long getDemandedEU(long availableEU) {
             IGrid grid = node.getGrid();
             if (!hasDevices(grid)) return 0L;
             IEnergyGrid energy = grid.getCache(IEnergyGrid.class);
-            double demand = energy.getEnergyDemand(Integer.MAX_VALUE);
+            double demand = energy.getEnergyDemand(PowerUnits.EU.convertTo(PowerUnits.AE, availableEU));
             return (long) Math.ceil(PowerUnits.AE.convertTo(PowerUnits.EU, demand));
         }
 
@@ -391,8 +391,11 @@ public final class WorldEndpointAdapters {
             // 只按缺口注入，换算零头由电网的 extra 缓冲保留，不丢电
             IEnergyGrid energy = node.getGrid()
                 .getCache(IEnergyGrid.class);
-            energy.injectPower(PowerUnits.EU.convertTo(PowerUnits.AE, voltage * amperage), Actionable.MODULATE);
-            return amperage;
+            // 本端点按 1 EU 打包。超过 2^53 后，不能让 double 向上舍入而多送电。
+            double eu = amperage;
+            if (eu >= 0x1.0p63 || (long) eu > amperage) eu = Math.nextDown(eu);
+            energy.injectPower(PowerUnits.EU.convertTo(PowerUnits.AE, eu), Actionable.MODULATE);
+            return (long) eu;
         }
 
         /** 只有万用线缆自身的纯供电线路没有用电设备，不应往空网络里灌电。 */
@@ -406,7 +409,7 @@ public final class WorldEndpointAdapters {
 
     /**
      * AE2 供电方块不挑电压，也不提供安全电压/需求量接口。按 1V × N A 送入，AE2 会一次算出能装下多少，
-     * 因此吞吐只受电源和线缆限制；若按高压整包送，剩余容量不足一包时会被整包拒收。
+     * 因此吞吐受电源和接收端限制；若按高压整包送，剩余容量不足一包时会被整包拒收。
      */
     private static final class AEPowerEndpoint implements IEnergyEndpoint {
 
@@ -447,7 +450,7 @@ public final class WorldEndpointAdapters {
         }
 
         @Override
-        public long getDemandedEU() {
+        public long getDemandedEU(long availableEU) {
             return Integer.MAX_VALUE;
         }
 
@@ -463,7 +466,7 @@ public final class WorldEndpointAdapters {
     }
 
     /**
-     * GT P2P 输入端相当于线缆的延伸：与原版 GT 线缆一致，电压沿用电源电压透传，吞吐只受电源和线缆限制。
+     * GT P2P 输入端相当于线缆的延伸：与原版 GT 线缆一致，电压沿用电源电压透传，吞吐受电源和接收端限制。
      * 因此输出端接低于电源电压的机器会过压。
      */
     private static final class GTPortEndpoint implements IEnergyEndpoint {
@@ -511,8 +514,8 @@ public final class WorldEndpointAdapters {
         }
 
         @Override
-        public long getDemandedEU() {
-            return Long.MAX_VALUE;
+        public long getDemandedEU(long availableEU) {
+            return availableEU;
         }
 
         @Override
@@ -570,7 +573,7 @@ public final class WorldEndpointAdapters {
         }
 
         @Override
-        public long getDemandedEU() {
+        public long getDemandedEU(long availableEU) {
             long v = getMaxInputVoltage();
             long a = getMaxInputAmperage();
             if (v <= 0 || a <= 0) return 0L;
@@ -626,7 +629,7 @@ public final class WorldEndpointAdapters {
         }
 
         @Override
-        public long getDemandedEU() {
+        public long getDemandedEU(long availableEU) {
             double demanded = sink.getDemandedEnergy();
             if (demanded <= 0.0) return 0L;
             return (long) Math.min(Math.ceil(demanded), Long.MAX_VALUE);
@@ -685,7 +688,7 @@ public final class WorldEndpointAdapters {
         }
 
         @Override
-        public long getDemandedEU() {
+        public long getDemandedEU(long availableEU) {
             int ratio = Math.max(1, GregTechAPI.mEUtoRF);
             int maxRF = receiver.receiveEnergy(side, Integer.MAX_VALUE, true);
             if (maxRF <= 0) return 0L;

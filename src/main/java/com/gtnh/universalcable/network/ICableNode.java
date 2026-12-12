@@ -9,12 +9,10 @@ public interface ICableNode {
 
     CableTier getTier();
 
-    CableSize getSize();
-
     boolean isNodeValid();
 
     /**
-     * 当该节点因过压或短板超流被烧毁时回调。
+     * 当该节点因过压被烧毁时回调。
      */
     void onBurnout(BurnoutReason reason);
 
@@ -33,7 +31,6 @@ public interface ICableNode {
 
     enum BurnoutReason {
         OVERVOLTAGE_INPUT,
-        OVERVOLTAGE_MIXED_TIER,
-        OVERCURRENT_BOTTLENECK
+        OVERVOLTAGE_MIXED_TIER
     }
 }

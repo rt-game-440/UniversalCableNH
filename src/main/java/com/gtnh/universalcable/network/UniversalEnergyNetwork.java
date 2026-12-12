@@ -14,8 +14,7 @@ import java.util.Set;
  *   <li>无损传输（0 线损）</li>
  *   <li>自带“有源变压器”自适应降压/升压：以目标机器安全电压注入，永不炸机、永不输不进去电</li>
  *   <li>不同电压等级混接时：立即过压烧毁所有低电压线缆，只保留最高电压一方</li>
- *   <li>同电压不同内径混接时：短板校验（网络最大安培 = 网内最细线缆内径），超流烧毁所有额定安培不足的细线</li>
- *   <li>事件驱动缓存消费端点 + O(1) 短板校验，堆再多线缆也不卡服</li>
+ *   <li>同电压不限流，机器优先，余电供给 ME 网络</li>
  * </ul>
  */
 public class UniversalEnergyNetwork {
@@ -25,11 +24,10 @@ public class UniversalEnergyNetwork {
     private final List<IEnergyEndpoint> gridEndpoints = new ArrayList<>();
 
     private CableTier networkTier;
-    private int minAmperage = Integer.MAX_VALUE;
     private boolean endpointsDirty = true;
 
     /**
-     * 本 tick 已经流经网络的总 EU（用于短板超流判定与 WAILA 吞吐统计）。
+     * 本 tick 已经流经网络的总 EU（用于WAILA 吞吐统计）。
      */
     private long transferredEUThisTick = 0L;
     private long lastTickTransferredEU = 0L;
@@ -55,17 +53,6 @@ public class UniversalEnergyNetwork {
 
     public CableTier getNetworkTier() {
         return networkTier;
-    }
-
-    public int getMinAmperage() {
-        return minAmperage == Integer.MAX_VALUE ? 0 : minAmperage;
-    }
-
-    public long getMaxThroughputPerTick() {
-        if (networkTier == null || minAmperage == Integer.MAX_VALUE) {
-            return 0L;
-        }
-        return networkTier.maxVoltage * (long) minAmperage;
     }
 
     public long getLastTickTransferredEU() {
@@ -134,7 +121,6 @@ public class UniversalEnergyNetwork {
         List<ICableNode> burned = new ArrayList<>();
         if (nodes.isEmpty()) {
             networkTier = null;
-            minAmperage = Integer.MAX_VALUE;
             endpointsDirty = true;
             return burned;
         }
@@ -150,7 +136,6 @@ public class UniversalEnergyNetwork {
         if (highest == null) {
             nodes.clear();
             networkTier = null;
-            minAmperage = Integer.MAX_VALUE;
             endpointsDirty = true;
             return burned;
         }
@@ -169,19 +154,8 @@ public class UniversalEnergyNetwork {
             }
         }
 
-        recalculateMinAmperage();
         endpointsDirty = true;
         return burned;
-    }
-
-    private void recalculateMinAmperage() {
-        int minA = Integer.MAX_VALUE;
-        for (ICableNode node : nodes) {
-            if (node.isNodeValid() && node.getSize().amperage < minA) {
-                minA = node.getSize().amperage;
-            }
-        }
-        this.minAmperage = minA;
     }
 
     private void rebuildEndpointsIfNeeded() {
@@ -261,18 +235,14 @@ public class UniversalEnergyNetwork {
                 roundRobinCursor = nextCursor;
             }
 
-            // ME 网络只吃机器用剩的电，且限制在最细线缆的剩余额定功率内：充 AE 储能本身不会烧线
-            long headroom = getMaxThroughputPerTick() - transferredEUThisTick - (totalAvailableEU - remainingEU);
+            // ME 网络只吃机器用剩的电，同一张网只投递一次。
             for (IEnergyEndpoint grid : gridEndpoints) {
-                long available = Math.min(remainingEU, headroom);
-                if (available <= 0) break;
+                if (remainingEU <= 0) break;
                 if (!grid.isValid()) {
                     endpointsDirty = true;
                     continue;
                 }
-                long delivered = deliverAdaptive(grid, available, sourceVoltage);
-                remainingEU -= delivered;
-                headroom -= delivered;
+                remainingEU -= deliverAdaptive(grid, remainingEU, sourceVoltage);
             }
 
             long totalDelivered = totalAvailableEU - remainingEU;
@@ -281,24 +251,18 @@ public class UniversalEnergyNetwork {
             }
 
             // 优先消耗上一轮残留的微余量，不足部分再按整安培从电源扣取
-            long neededFromSourceEU = Math.max(0L, totalDelivered - residualEU);
-            long usedSourceAmps = neededFromSourceEU == 0L
-                ? 0L
-                : (neededFromSourceEU + sourceVoltage - 1L) / sourceVoltage;
-            if (usedSourceAmps > sourceAmperage) {
-                usedSourceAmps = sourceAmperage;
-            }
-
-            long drawnFromSourceEU = safeMultiply(usedSourceAmps, sourceVoltage);
-            residualEU = (residualEU + drawnFromSourceEU) - totalDelivered;
-            if (residualEU < 0L) {
-                residualEU = 0L;
+            // 只对欠额做除法，避免向上取整或补回整包时越过 Long.MAX_VALUE。
+            long usedSourceAmps = 0L;
+            if (totalDelivered <= residualEU) {
+                residualEU -= totalDelivered;
+            } else {
+                long needed = totalDelivered - residualEU;
+                long remainder = needed % sourceVoltage;
+                usedSourceAmps = needed / sourceVoltage + (remainder == 0 ? 0 : 1);
+                residualEU = remainder == 0 ? 0 : sourceVoltage - remainder;
             }
 
             transferredEUThisTick = safeAdd(transferredEUThisTick, totalDelivered);
-
-            // 2. 短板超流检查（O(1)）：若本 tick 总吞吐超过 voltage * minAmperage，烧毁所有额定安培不足的细线
-            checkBottleneckOvercurrent();
 
             return usedSourceAmps;
         } finally {
@@ -312,7 +276,7 @@ public class UniversalEnergyNetwork {
     private long deliverAdaptive(IEnergyEndpoint ep, long availableEU, long sourceVoltage) {
         long targetMaxV = ep.getPacketVoltage(sourceVoltage);
         long targetMaxA = ep.getMaxInputAmperage();
-        long demandEU = ep.getDemandedEU();
+        long demandEU = ep.getDemandedEU(availableEU);
         if (targetMaxV <= 0 || targetMaxA <= 0 || demandEU <= 0) {
             return 0L;
         }
@@ -344,42 +308,11 @@ public class UniversalEnergyNetwork {
         return totalDelivered;
     }
 
-    /**
-     * 短板超流校验：若本 tick 吞吐量超过网内最细线缆的承载功率（voltage * minAmperage），
-     * 烧毁所有额定功率不足以承载当前吞吐的细线。
-     */
-    private void checkBottleneckOvercurrent() {
-        if (networkTier == null || minAmperage == Integer.MAX_VALUE) {
-            return;
-        }
-        long bottleneckMaxEU = safeMultiply(networkTier.maxVoltage, minAmperage);
-        if (transferredEUThisTick <= bottleneckMaxEU) {
-            return;
-        }
-
-        long requiredAmps = (transferredEUThisTick + networkTier.maxVoltage - 1L) / networkTier.maxVoltage;
-        List<ICableNode> toBurn = new ArrayList<>();
-        for (ICableNode node : nodes) {
-            if (!node.isNodeValid() || node.getSize().amperage < requiredAmps) {
-                toBurn.add(node);
-            }
-        }
-        for (ICableNode node : toBurn) {
-            nodes.remove(node);
-            if (node.isNodeValid()) {
-                node.onBurnout(ICableNode.BurnoutReason.OVERCURRENT_BOTTLENECK);
-            }
-        }
-        recalculateMinAmperage();
-        endpointsDirty = true;
-    }
-
     private void burnAllNodes(ICableNode.BurnoutReason reason) {
         List<ICableNode> copy = new ArrayList<>(nodes);
         nodes.clear();
         endpoints.clear();
         gridEndpoints.clear();
-        minAmperage = Integer.MAX_VALUE;
         endpointsDirty = true;
         for (ICableNode node : copy) {
             if (node.isNodeValid()) {

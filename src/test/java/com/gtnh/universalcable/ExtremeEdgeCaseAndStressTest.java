@@ -25,7 +25,7 @@ import com.gtnh.universalcable.network.UniversalEnergyNetwork;
  * <ul>
  *   <li>不同电压混接烧毁所有低电压线缆，仅保留最高电压</li>
  *   <li>超压输入直接烧毁整网且保护下游</li>
- *   <li>同压不同内径短板超流逐级烧毁细线，粗线存活</li>
+ *   <li>旧内径不再限制电流，机器优先于 ME 供电</li>
  *   <li>UMV 16x (> Integer.MAX_VALUE) 与 Long.MAX_VALUE 边界防溢出</li>
  *   <li>电源自回环与嵌套重入防死循环</li>
  *   <li>10,000 节点 + 1,000 机器超大规模性能压测</li>
@@ -53,7 +53,6 @@ public class ExtremeEdgeCaseAndStressTest {
         assertFalse(umv.burned, "最高电压 UMV 必须存活");
         assertEquals(CableTier.UMV, net.getNetworkTier());
         assertEquals(1, net.getNodeCount());
-        assertEquals(1, net.getMinAmperage());
     }
 
     @Test
@@ -75,57 +74,43 @@ public class ExtremeEdgeCaseAndStressTest {
     }
 
     @Test
-    @DisplayName("极端3：同压不同内径（1x + 4x + 16x）短板超流逐级烧毁细线，粗线存活")
-    void testSameTierBottleneckOvercurrentBurnsThinCablesOnly() {
-        MockMachine bigSink = new MockMachine("Big IV Sink", 8_192L, 16L, 10_000_000L);
-        MockCableNode thin1x = new MockCableNode(CableTier.IV, CableSize.X1);
-        MockCableNode mid4x = new MockCableNode(CableTier.IV, CableSize.X4);
-        MockCableNode thick16x = new MockCableNode(CableTier.IV, CableSize.X16, bigSink);
-
-        UniversalEnergyNetwork net = new UniversalEnergyNetwork(CableTier.IV);
-        net.setNodesAndValidateTiers(Arrays.asList(thin1x, mid4x, thick16x));
-        assertEquals(1, net.getMinAmperage());
-
-        // 阶段 A：注入 1A (8192 EU/t) -> 全部安全
-        net.injectEnergy(8_192L, 1L, "SRC");
-        assertFalse(thin1x.burned || mid4x.burned || thick16x.burned);
-        net.onTickReset();
-
-        // 阶段 B：注入 3A (24576 EU/t) -> 超过 1x 上限，仅烧毁 thin1x，4x 与 16x 存活
-        net.injectEnergy(8_192L, 3L, "SRC");
-        assertTrue(thin1x.burned && thin1x.burnoutReason == ICableNode.BurnoutReason.OVERCURRENT_BOTTLENECK);
-        assertFalse(mid4x.burned, "4x 足以承载 3A，不应烧毁");
-        assertFalse(thick16x.burned, "16x 不应烧毁");
-        assertEquals(4, net.getMinAmperage(), "短板应自动更新为剩余最细的 4x");
-        net.onTickReset();
-
-        // 阶段 C：注入 8A (65536 EU/t) -> 超过 4x 上限，烧毁 mid4x，仅 thick16x 存活
-        net.injectEnergy(8_192L, 8L, "SRC");
-        assertTrue(mid4x.burned && mid4x.burnoutReason == ICableNode.BurnoutReason.OVERCURRENT_BOTTLENECK);
-        assertFalse(thick16x.burned, "16x 足以承载 8A，必须存活");
-        assertEquals(16, net.getMinAmperage());
+    @DisplayName("极端3：不同旧内径不再限流，多源同 tick 累加，机器优先且只向 ME 送余电")
+    void unlimitedTransferWithGridRemainder() {
+        long v = CableTier.IV.maxVoltage;
+        MockMachine machine = new MockMachine("machine", v, 4, v * 4);
+        MockMachine grid = new MockMachine("grid", 1, Long.MAX_VALUE, Long.MAX_VALUE);
+        MockCableNode old = new MockCableNode(CableTier.IV, CableSize.X1, machine);
+        old.grid = grid;
+        var net = new UniversalEnergyNetwork(CableTier.IV);
+        net.setNodesAndValidateTiers(Arrays.asList(old, new MockCableNode(CableTier.IV, CableSize.X16)));
+        assertEquals(64, net.injectEnergy(v, 64, new Object()));
+        assertEquals(4 * v, machine.storedEU);
+        assertEquals(60 * v, grid.storedEU);
+        assertEquals(1024, net.injectEnergy(v, 1024, new Object()));
+        assertEquals(1088 * v, net.getTransferredEUThisTick());
+        assertEquals(1084 * v, grid.storedEU);
+        assertFalse(old.burned);
+        assertEquals(2, net.getNodeCount());
     }
 
     @Test
-    @DisplayName("极端4：UMV 16x (2,147,483,648 EU/t > Integer.MAX_VALUE) 极限大功率防溢出")
-    void testUmv16xExceedsIntMaxNoOverflow() {
-        long expectedMax = 134_217_728L * 16L; // 2,147,483,648 > Integer.MAX_VALUE (2,147,483,647)
-        assertTrue(expectedMax > Integer.MAX_VALUE);
-
-        MockMachine umvSink = new MockMachine("UMV Core", CableTier.UMV.maxVoltage, 16L, 100_000_000_000L);
-        MockCableNode umv16x = new MockCableNode(CableTier.UMV, CableSize.X16, umvSink);
-        UniversalEnergyNetwork net = new UniversalEnergyNetwork(CableTier.UMV);
-        net.setNodesAndValidateTiers(Collections.singletonList(umv16x));
-
-        assertEquals(expectedMax, net.getMaxThroughputPerTick());
-        long used = net.injectEnergy(CableTier.UMV.maxVoltage, 16L, "UMV_SRC");
-        assertEquals(16L, used);
-        assertEquals(expectedMax, umvSink.storedEU);
-        assertFalse(umv16x.burned, "满载 16A UMV 不应误触发超流烧毁");
-
-        // 同一 tick 再多塞 1A（累计 17A）应精确触发超流烧毁
-        net.injectEnergy(CableTier.UMV.maxVoltage, 1L, "UMV_SRC");
-        assertTrue(umv16x.burned && umv16x.burnoutReason == ICableNode.BurnoutReason.OVERCURRENT_BOTTLENECK);
+    @DisplayName("极端4：UMV 整包超过 long 范围时保留余量，吞吐饱和但不影响后续结算")
+    void unlimitedUmvRounding() {
+        long v = CableTier.UMV.maxVoltage;
+        var sink = new MockMachine("bulk", 1, Long.MAX_VALUE, Long.MAX_VALUE);
+        var net = new UniversalEnergyNetwork(CableTier.UMV);
+        net.addNodeAndValidate(new MockCableNode(CableTier.UMV, CableSize.X2, sink));
+        assertEquals(Long.MAX_VALUE / v + 1, net.injectEnergy(v, Long.MAX_VALUE, null));
+        assertEquals(Long.MAX_VALUE, sink.storedEU);
+        assertEquals(1, net.getResidualEU());
+        sink.storedEU--;
+        assertEquals(0, net.injectEnergy(v, 1, null));
+        assertEquals(0, net.getResidualEU());
+        assertEquals(Long.MAX_VALUE, net.getTransferredEUThisTick());
+        net.onTickReset();
+        sink.storedEU = 0;
+        assertEquals(1024, net.injectEnergy(v, 1024, null));
+        assertEquals(v * 1024, sink.storedEU);
     }
 
     @Test
@@ -170,7 +155,7 @@ public class ExtremeEdgeCaseAndStressTest {
             }
 
             @Override
-            public long getDemandedEU() {
+            public long getDemandedEU(long availableEU) {
                 return 8_192L;
             }
 

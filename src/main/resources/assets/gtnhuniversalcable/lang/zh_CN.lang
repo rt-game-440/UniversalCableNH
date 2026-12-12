@@ -1,7 +1,7 @@
 itemGroup.gtnhuniversalcable=GTNH 万用线缆
 
-# 有线万用线缆（GT MetaTileEntity，IV ~ UMV，1x ~ 16x）
-gtnhuniversalcable.cable.name=%2$s %1$s 万用超导线缆
+# 有线万用线缆（GT MetaTileEntity，IV ~ UMV）
+gtnhuniversalcable.cable.name=%s 万用超导线缆
 gtnhuniversalcable.cable.desc.me=同时传输 GT 电力与 AE2 ME 网络（剪线钳控制连接面）
 gtnhuniversalcable.cable.desc.channel=相互连通的万用线缆只占上游 1 个频道，可挂载任意数量 ME 设备
 gtnhuniversalcable.waila.me.online=ME：在线，承载 %d 台设备
@@ -20,19 +20,25 @@ tile.wireless_universal_transceiver.umv.name=UMV 无线万用收发器
 item.wireless_universal_linker.name=无线万用网络绑定器
 
 # Tooltip
-tooltip.gtnhuniversalcable.voltage=最高承受电压: %s EU/t (%s) [0 线损]
-tooltip.gtnhuniversalcable.amperage=额定电流: %dA | 最大功率: %s EU/t
+tooltip.gtnhuniversalcable.voltage=最高承受电压: %s V (%s) [0 线损]
+tooltip.gtnhuniversalcable.amperage=电流无限制
 tooltip.gtnhuniversalcable.adaptive=内置有源变压：自适应任意接收端电压，绝不炸机
 tooltip.gtnhuniversalcable.ae2=AE2 网络：整条线缆/无线组仅占 1 频道，可挂载无限设备
 tooltip.gtnhuniversalcable.cutter=遵循 GT 导线连接规则：使用剪线钳手动开关连接
-tooltip.gtnhuniversalcable.mix_warning=警告：不同电压等级直连将烧毁低电压线缆；超流烧毁细线
-tooltip.gtnhuniversalcable.wireless_cap=最大无线功率: %s EU/t (可在界面调节 1A~16A)
+tooltip.gtnhuniversalcable.mix_warning=警告：不同电压等级直连将烧毁低电压线缆
 tooltip.gtnhuniversalcable.wireless_desc=跨维度无线传输 GTEU 与 AE2，右键打开管理面板
 tooltip.gtnhuniversalcable.linker_usage=潜行右键收发器复制频道，普通右键粘贴绑定
 tooltip.gtnhuniversalcable.linker_bound=已记录频道: %s
 
 # WAILA
-waila.gtnhuniversalcable.throughput=吞吐: %s / %s EU/t
+waila.gtnhuniversalcable.throughput=吞吐: %s EU/t · 电流无限制
 waila.gtnhuniversalcable.ae_status=AE2: 占用 1 频道 (已承载 %d 台设备)
 waila.gtnhuniversalcable.wireless_channel=无线频道: %s [%s]
 waila.gtnhuniversalcable.wireless_nodes=在线节点: %d 个
+
+gui.gtnhuniversalcable.title=无线万用收发器 [%s]
+gui.gtnhuniversalcable.channel=无线频道名:
+gui.gtnhuniversalcable.public=权限: 公共
+gui.gtnhuniversalcable.private=权限: 私有
+gui.gtnhuniversalcable.hint=提示: 同名频道自动跨维度互联
+gui.gtnhuniversalcable.unbound=<未绑定>

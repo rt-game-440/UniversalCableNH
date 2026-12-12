@@ -11,17 +11,27 @@ import gregtech.api.GregTechAPI;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 
 /**
- * 在 GT MetaTileEntity 表中注册 8 档 × 5 规格共 40 种万用线缆，物品即 GT 的 gt.blockmachines。
+ * 在 GT MetaTileEntity 表中保留全部 40 个 ID，正式物品使用旧 2x 槽位，物品即 GT 的 gt.blockmachines。
  * ID = {@link UniversalConfig#cableMteIdBase} + tier.ordinal() * 5 + size.ordinal()。
  */
 public final class UniversalCables {
 
+    public static final CableSize STANDARD = CableSize.X2;
     public static final int COUNT = CableTier.VALUES.length * CableSize.VALUES.length;
 
     private UniversalCables() {}
 
     public static int id(CableTier tier, CableSize size) {
         return UniversalConfig.cableMteIdBase + CableSize.toMeta(tier, size);
+    }
+
+    public static boolean isLegacy(int id) {
+        int meta = id - UniversalConfig.cableMteIdBase;
+        return meta >= 0 && meta < COUNT && CableSize.fromMeta(meta) != STANDARD;
+    }
+
+    public static ItemStack stack(CableTier tier, int amount) {
+        return stack(tier, STANDARD, amount);
     }
 
     public static void register() {
@@ -40,7 +50,7 @@ public final class UniversalCables {
             }
         }
         UniversalCableMod.LOG.info(
-            "Registered {} universal cables as GT MetaTileEntities {}..{}",
+            "Registered 8 universal cables using {} compatible GT IDs {}..{}",
             COUNT,
             UniversalConfig.cableMteIdBase,
             UniversalConfig.cableMteIdBase + COUNT - 1);

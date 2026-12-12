@@ -94,13 +94,12 @@ public final class WirelessNetworkManager {
                 int dim = node.getWorldObj().provider.dimensionId;
                 list.add(
                     String.format(
-                        "Dim %d (%d, %d, %d) [%s %s]",
+                        "Dim %d (%d, %d, %d) [%s]",
                         dim,
                         node.xCoord,
                         node.yCoord,
                         node.zCoord,
-                        node.getTier().tierName,
-                        node.getSize().suffix));
+                        node.getTier().tierName));
             }
         }
         return list;

@@ -1,7 +1,7 @@
 itemGroup.gtnhuniversalcable=Universal Cable NH
 
-# Wired universal cables (GT MetaTileEntity, IV ~ UMV, 1x ~ 16x)
-gtnhuniversalcable.cable.name=%2$s %1$s Universal Superconductor Cable
+# Wired universal cables (GT MetaTileEntity, IV ~ UMV)
+gtnhuniversalcable.cable.name=%s Universal Superconductor Cable
 gtnhuniversalcable.cable.desc.me=Carries GT power and an AE2 ME network (sides set with a Wire Cutter)
 gtnhuniversalcable.waila.me.online=ME: online, hosting %d devices
 gtnhuniversalcable.waila.me.offline=ME: offline (hosting %d devices)
@@ -18,18 +18,24 @@ tile.wireless_universal_transceiver.umv.name=UMV Wireless Universal Transceiver
 
 item.wireless_universal_linker.name=Wireless Universal Linker
 
-tooltip.gtnhuniversalcable.voltage=Max Voltage: %s EU/t (%s) [0 Loss]
-tooltip.gtnhuniversalcable.amperage=Amperage: %dA | Max Power: %s EU/t
+tooltip.gtnhuniversalcable.voltage=Max Voltage: %s V (%s) [0 Loss]
+tooltip.gtnhuniversalcable.amperage=Unlimited current
 tooltip.gtnhuniversalcable.adaptive=Built-in Active Transformer: adapts to any receiver voltage
 tooltip.gtnhuniversalcable.ae2=AE2 Network: 1 channel per line/group, unlimited devices
 tooltip.gtnhuniversalcable.cutter=GT Cable Rules: use Wire Cutter to toggle connections
-tooltip.gtnhuniversalcable.mix_warning=WARNING: Mixing tiers burns lower-tier cables; overcurrent burns thin cables
-tooltip.gtnhuniversalcable.wireless_cap=Max Wireless Power: %s EU/t (configurable 1A-16A in GUI)
+tooltip.gtnhuniversalcable.mix_warning=WARNING: Mixing tiers burns lower-tier cables
 tooltip.gtnhuniversalcable.wireless_desc=Cross-dimensional GTEU + AE2 wireless link, right-click for GUI
 tooltip.gtnhuniversalcable.linker_usage=Sneak+RClick transceiver to copy channel, RClick to bind
 tooltip.gtnhuniversalcable.linker_bound=Stored Channel: %s
 
-waila.gtnhuniversalcable.throughput=Throughput: %s / %s EU/t
+waila.gtnhuniversalcable.throughput=Throughput: %s EU/t · Unlimited current
 waila.gtnhuniversalcable.ae_status=AE2: 1 channel used (%d devices hosted)
 waila.gtnhuniversalcable.wireless_channel=Wireless Channel: %s [%s]
 waila.gtnhuniversalcable.wireless_nodes=Online Nodes: %d
+
+gui.gtnhuniversalcable.title=Wireless Transceiver [%s]
+gui.gtnhuniversalcable.channel=Channel name:
+gui.gtnhuniversalcable.public=Public
+gui.gtnhuniversalcable.private=Private
+gui.gtnhuniversalcable.hint=Same name links across dimensions
+gui.gtnhuniversalcable.unbound=<Unbound>

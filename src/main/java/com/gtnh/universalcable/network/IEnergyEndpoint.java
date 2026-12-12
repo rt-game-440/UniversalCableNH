@@ -40,9 +40,9 @@ public interface IEnergyEndpoint {
     long getMaxInputAmperage();
 
     /**
-     * 接收端当前还需要多少 EU 才能充满。
+     * 接收端当前还需要多少 EU 才能充满。可按本次实际可供给的 availableEU 提前停止查询。
      */
-    long getDemandedEU();
+    long getDemandedEU(long availableEU);
 
     /**
      * 是否支持以小于 {@link #getMaxInputVoltage()} 的任意正电压注入零头电量。

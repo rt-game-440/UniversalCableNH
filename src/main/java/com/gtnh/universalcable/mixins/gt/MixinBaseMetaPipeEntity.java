@@ -1,5 +1,9 @@
 package com.gtnh.universalcable.mixins.gt;
 
+import java.util.ArrayList;
+
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.Fluid;
 
@@ -10,11 +14,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.gtnh.universalcable.ae2.CablePartHost;
 import com.gtnh.universalcable.cable.MTEUniversalCable;
+import com.gtnh.universalcable.cable.UniversalCables;
 
 import appeng.api.networking.IGridHost;
 import appeng.api.networking.IGridNode;
 import appeng.api.util.AECableType;
 import appeng.parts.p2p.IPartGT5Power;
+import gregtech.api.GregTechAPI;
 import gregtech.api.metatileentity.BaseMetaPipeEntity;
 
 /**
@@ -22,6 +28,19 @@ import gregtech.api.metatileentity.BaseMetaPipeEntity;
  */
 @Mixin(value = BaseMetaPipeEntity.class, remap = false)
 public abstract class MixinBaseMetaPipeEntity implements IGridHost, CablePartHost {
+
+    /** 由 GT 保留覆盖板及其它 NBT，只把旧管道自身的掉落 ID 归一化。 */
+    @Inject(method = "getDrops", at = @At("RETURN"))
+    private void uc$canonicalDrop(CallbackInfoReturnable<ArrayList<ItemStack>> cir) {
+        var cable = uc$cable();
+        if (cable == null || cable.size == UniversalCables.STANDARD) return;
+        for (ItemStack drop : cir.getReturnValue()) {
+            if (drop.getItem() == Item.getItemFromBlock(GregTechAPI.sBlockMachines)
+                && drop.getItemDamage() == UniversalCables.id(cable.tier, cable.size)) {
+                drop.setItemDamage(UniversalCables.id(cable.tier, UniversalCables.STANDARD));
+            }
+        }
+    }
 
     @Override
     public IGridNode getGridNode(ForgeDirection dir) {
